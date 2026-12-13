@@ -203,6 +203,25 @@ namespace MagicOnlineAssetStudio
             catch { }
         }
 
+        private Image LoadHeaderLogoBitmap()
+        {
+            try
+            {
+                string pngFile = Path.Combine(_kitDir, "StudioSrc", "app_icon.png");
+                if (File.Exists(pngFile))
+                {
+                    return TamgCrypto.BytesToIndependentBitmap(File.ReadAllBytes(pngFile));
+                }
+                string natsuFace = _catalog.GetAssetPath(TamgCrypto.GetMd5Hex("images/face/nazi6.png"));
+                if (File.Exists(natsuFace))
+                {
+                    return TamgCrypto.LoadBitmapFromAssetFile(natsuFace);
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private void BuildUi()
         {
             // 1. Clean Top Header Bar (NO tab strip underneath!)
@@ -223,7 +242,7 @@ namespace MagicOnlineAssetStudio
             StudioLogoBadge logo = new StudioLogoBadge
             {
                 Location = new Point(18, 13),
-                LogoImage = (Icon != null) ? Icon.ToBitmap() : null
+                LogoImage = LoadHeaderLogoBitmap()
             };
 
             Label lblTitle = new Label
