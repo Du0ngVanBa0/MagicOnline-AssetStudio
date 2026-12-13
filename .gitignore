@@ -1,0 +1,5 @@
+﻿*.apk
+*.bak
+*.new
+apk_decompiled/
+output/
