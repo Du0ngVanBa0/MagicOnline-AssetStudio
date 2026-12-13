@@ -25,7 +25,7 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.1";
+        public const string CurrentVersion = "0.12.2";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
 
         static UpdateManager()

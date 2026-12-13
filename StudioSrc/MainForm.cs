@@ -20,6 +20,7 @@ namespace MagicOnlineAssetStudio
 
         // Header
         private Label _lblStats;
+        private ModernButton _btnLang;
         private ModernButton _btnHeaderUpdate;
         private ModernButton _btnBuildApk;
         private ModernButton _btnOpenFolder;
@@ -27,6 +28,7 @@ namespace MagicOnlineAssetStudio
         // Left Sidebar Navigation (NO top tabs!)
         private SidebarNavButton _navAssets;
         private SidebarNavButton _navAudio;
+        private SidebarNavButton _navLookup;
         private SidebarNavButton _navLog;
         private SidebarNavButton _navInfo;
 
@@ -34,6 +36,7 @@ namespace MagicOnlineAssetStudio
         private Panel _pnlPageHost;
         private Panel _pnlAssetsView;
         private Panel _pnlAudioView;
+        private Panel _pnlLookupView;
         private Panel _pnlLogView;
         private Panel _pnlInfoView;
 
@@ -102,7 +105,31 @@ namespace MagicOnlineAssetStudio
         private Label _lblAudioTime;
         private ProgressBar _prgAudio;
 
-        // View 3: Build log
+        // View 3: Stage Drop Lookup
+        private DropLookupDatabase _dropDb = new DropLookupDatabase();
+        private List<DropTargetGroup> _filteredDropGroups = new List<DropTargetGroup>();
+        private List<StageDropEntry> _displayedStageHits = new List<StageDropEntry>();
+        private Label _lblLookupSearch;
+        private Label _lblLookupKind;
+        private Label _lblLookupStar;
+        private Label _lblLookupDiff;
+        private Label _lblLookupDetTitle;
+        private TextBox _txtLookupSearch;
+        private ComboBox _cmbLookupKind;
+        private ComboBox _cmbLookupStar;
+        private ComboBox _cmbLookupDiff;
+        private CheckBox _chkLookupBonus;
+        private ModernButton _btnLookupCopy;
+        private Label _lblLookupLeftCount;
+        private ListBox _lstLookupItems;
+        private PictureBox _picLookupIcon;
+        private Label _lblLookupSelTitle;
+        private Label _lblLookupSelSub;
+        private Label _lblLookupStageHeader;
+        private ListView _lvLookupStages;
+        private TextBox _txtLookupStageDetail;
+
+        // View 4: Build log
         private TextBox _txtLog;
 
         // View 4: About / Du0ngVanBa0 & Auto-Update
@@ -138,6 +165,7 @@ namespace MagicOnlineAssetStudio
         {
             _kitDir = kitDir;
             _catalog = new AssetCatalog(kitDir);
+            L10n.LoadPreference(_catalog.ToolsDir);
             _catalog.Load();
             _ffmpegExe = AudioHelper.FindFfmpeg(_catalog.ToolsDir);
 
@@ -167,6 +195,7 @@ namespace MagicOnlineAssetStudio
             };
 
             BuildUi();
+            ApplyLanguage();
             SwitchPage(0);
             LoadDefaultBgmIfExists();
             PopulateImageList();
@@ -183,6 +212,12 @@ namespace MagicOnlineAssetStudio
                 AudioHelper.Stop();
                 DisposePreviewCache();
                 if (_previewSurface != null) { _previewSurface.Dispose(); _previewSurface = null; }
+                if (_picLookupIcon != null && _picLookupIcon.Image != null)
+                {
+                    Image im = _picLookupIcon.Image;
+                    _picLookupIcon.Image = null;
+                    im.Dispose();
+                }
             };
             Shown += delegate { RunUpdateCheck(true); };
         }
@@ -268,15 +303,31 @@ namespace MagicOnlineAssetStudio
                 Kind = ModernButtonKind.Success,
                 Glyph = GlyphKind.Save,
                 CornerRadius = 18,
-                Size = new Size(156, 38),
+                Size = new Size(148, 38),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(topBar.Width - 510, 15),
+                Location = new Point(topBar.Width - 594, 15),
                 Visible = false
             };
             _btnHeaderUpdate.Click += delegate
             {
-                SwitchPage(3);
+                SwitchPage(4);
                 if (_latestUpdate != null && _latestUpdate.HasUpdate) BtnDoUpdate_Click(null, EventArgs.Empty);
+            };
+
+            _btnLang = new ModernButton
+            {
+                Text = "VI / EN",
+                Kind = ModernButtonKind.Soft,
+                CornerRadius = 18,
+                Size = new Size(76, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(topBar.Width - 436, 15)
+            };
+            _btnLang.Click += delegate
+            {
+                L10n.IsEn = !L10n.IsEn;
+                L10n.SavePreference(_catalog.ToolsDir);
+                ApplyLanguage();
             };
 
             _btnBuildApk = new ModernButton
@@ -287,7 +338,7 @@ namespace MagicOnlineAssetStudio
                 CornerRadius = 18,
                 Size = new Size(194, 38),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(topBar.Width - 344, 15)
+                Location = new Point(topBar.Width - 350, 15)
             };
             _btnBuildApk.Click += BtnBuildApk_Click;
 
@@ -297,13 +348,13 @@ namespace MagicOnlineAssetStudio
                 Kind = ModernButtonKind.Soft,
                 Glyph = GlyphKind.Folder,
                 CornerRadius = 18,
-                Size = new Size(124, 38),
+                Size = new Size(132, 38),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(topBar.Width - 140, 15)
+                Location = new Point(topBar.Width - 146, 15)
             };
             _btnOpenFolder.Click += delegate { Process.Start("explorer.exe", _kitDir); };
 
-            topBar.Controls.AddRange(new Control[] { logo, lblTitle, _lblStats, _btnHeaderUpdate, _btnBuildApk, _btnOpenFolder });
+            topBar.Controls.AddRange(new Control[] { logo, lblTitle, _lblStats, _btnHeaderUpdate, _btnLang, _btnBuildApk, _btnOpenFolder });
 
             // 2. Left Vertical Navigation Sidebar (Sole navigation — clean, modern!)
             Panel sidebar = new Panel
@@ -322,13 +373,15 @@ namespace MagicOnlineAssetStudio
 
             _navAssets = new SidebarNavButton { Text = "Tài Nguyên", IconKind = SidebarIconKind.Assets, Location = new Point(5, 16) };
             _navAudio = new SidebarNavButton { Text = "Âm Thanh", IconKind = SidebarIconKind.Audio, Location = new Point(5, 86) };
-            _navLog = new SidebarNavButton { Text = "Nhật Ký", IconKind = SidebarIconKind.BuildLog, Location = new Point(5, 156) };
-            _navInfo = new SidebarNavButton { Text = "Thông Tin", IconKind = SidebarIconKind.Info, Location = new Point(5, 226) };
+            _navLookup = new SidebarNavButton { Text = "Tra Cứu Ải", IconKind = SidebarIconKind.Lookup, Location = new Point(5, 156) };
+            _navLog = new SidebarNavButton { Text = "Nhật Ký", IconKind = SidebarIconKind.BuildLog, Location = new Point(5, 226) };
+            _navInfo = new SidebarNavButton { Text = "Thông Tin", IconKind = SidebarIconKind.Info, Location = new Point(5, 296) };
 
             _navAssets.Click += delegate { SwitchPage(0); };
             _navAudio.Click += delegate { SwitchPage(1); };
-            _navLog.Click += delegate { SwitchPage(2); };
-            _navInfo.Click += delegate { SwitchPage(3); };
+            _navLookup.Click += delegate { SwitchPage(2); };
+            _navLog.Click += delegate { SwitchPage(3); };
+            _navInfo.Click += delegate { SwitchPage(4); };
 
             Label lblSideVer = new Label
             {
@@ -340,7 +393,7 @@ namespace MagicOnlineAssetStudio
                 Height = 40
             };
 
-            sidebar.Controls.AddRange(new Control[] { _navAssets, _navAudio, _navLog, _navInfo, lblSideVer });
+            sidebar.Controls.AddRange(new Control[] { _navAssets, _navAudio, _navLookup, _navLog, _navInfo, lblSideVer });
 
             // 3. Main Page Host
             _pnlPageHost = new Panel
@@ -352,16 +405,19 @@ namespace MagicOnlineAssetStudio
 
             _pnlAssetsView = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg };
             _pnlAudioView = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg, Visible = false };
+            _pnlLookupView = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg, Visible = false };
             _pnlLogView = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg, Visible = false };
             _pnlInfoView = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg, Visible = false };
 
             BuildAssetsPage(_pnlAssetsView);
             BuildAudioPage(_pnlAudioView);
+            BuildLookupPage(_pnlLookupView);
             BuildLogPage(_pnlLogView);
             BuildInfoPage(_pnlInfoView);
 
             _pnlPageHost.Controls.Add(_pnlInfoView);
             _pnlPageHost.Controls.Add(_pnlLogView);
+            _pnlPageHost.Controls.Add(_pnlLookupView);
             _pnlPageHost.Controls.Add(_pnlAudioView);
             _pnlPageHost.Controls.Add(_pnlAssetsView);
 
@@ -374,15 +430,18 @@ namespace MagicOnlineAssetStudio
         {
             _navAssets.Active = (idx == 0);
             _navAudio.Active = (idx == 1);
-            _navLog.Active = (idx == 2);
-            _navInfo.Active = (idx == 3);
+            _navLookup.Active = (idx == 2);
+            _navLog.Active = (idx == 3);
+            _navInfo.Active = (idx == 4);
 
             _pnlAssetsView.Visible = (idx == 0);
             _pnlAudioView.Visible = (idx == 1);
-            _pnlLogView.Visible = (idx == 2);
-            _pnlInfoView.Visible = (idx == 3);
+            _pnlLookupView.Visible = (idx == 2);
+            _pnlLogView.Visible = (idx == 3);
+            _pnlInfoView.Visible = (idx == 4);
 
-            if (idx == 3) CenterAboutCard();
+            if (idx == 2) EnsureLookupLoaded();
+            if (idx == 4) CenterAboutCard();
         }
 
         private void BuildAssetsPage(Panel page)
@@ -1127,6 +1186,693 @@ namespace MagicOnlineAssetStudio
 
             page.Controls.Add(split);
             page.Controls.Add(pnlPlayerWrap);
+        }
+
+        private void BuildLookupPage(Panel page)
+        {
+            // Top Filter Card
+            Panel pnlFilterWrap = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 70,
+                BackColor = UiTheme.AppBg,
+                Padding = new Padding(0, 0, 0, 10)
+            };
+            CardPanel cardFilter = new CardPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(14, 10, 14, 10)
+            };
+            Panel pnlFilterInner = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+
+            _lblLookupSearch = new Label
+            {
+                Text = "Tìm tên / ID:",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMain,
+                AutoSize = true,
+                Location = new Point(2, 10)
+            };
+            _txtLookupSearch = new TextBox
+            {
+                Location = new Point(88, 7),
+                Width = 196,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            _txtLookupSearch.TextChanged += delegate { RefreshLookupItems(); };
+
+            _lblLookupKind = new Label
+            {
+                Text = "Loại:",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMuted,
+                AutoSize = true,
+                Location = new Point(296, 10)
+            };
+            _cmbLookupKind = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(336, 7),
+                Width = 158,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                FlatStyle = FlatStyle.Flat
+            };
+            _cmbLookupKind.Items.AddRange(new object[]
+            {
+                "Mảnh tướng (Fragment)",
+                "Tướng nguyên con",
+                "Trang bị (Equip)",
+                "Đạo cụ / Nguyên liệu",
+                "Tất cả vật phẩm"
+            });
+            _cmbLookupKind.SelectedIndex = 0;
+            _cmbLookupKind.SelectedIndexChanged += delegate { RefreshLookupItems(); };
+
+            _lblLookupStar = new Label
+            {
+                Text = "Sao:",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMuted,
+                AutoSize = true,
+                Location = new Point(506, 10)
+            };
+            _cmbLookupStar = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(542, 7),
+                Width = 82,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                FlatStyle = FlatStyle.Flat
+            };
+            _cmbLookupStar.Items.AddRange(new object[] { "Tất cả", "8★", "7★", "6★", "5★", "4★", "3★", "2★", "1★" });
+            _cmbLookupStar.SelectedIndex = 0;
+            _cmbLookupStar.SelectedIndexChanged += delegate { RefreshLookupItems(); };
+
+            _lblLookupDiff = new Label
+            {
+                Text = "Chế độ:",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMuted,
+                AutoSize = true,
+                Location = new Point(636, 10)
+            };
+            _cmbLookupDiff = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(692, 7),
+                Width = 154,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                FlatStyle = FlatStyle.Flat
+            };
+            _cmbLookupDiff.Items.AddRange(new object[]
+            {
+                "Tất cả chế độ",
+                "Normal (Thường)",
+                "Hard / Elite",
+                "Nightmare (SSS)"
+            });
+            _cmbLookupDiff.SelectedIndex = 0;
+            _cmbLookupDiff.SelectedIndexChanged += delegate { RefreshLookupItems(); };
+
+            _chkLookupBonus = new CheckBox
+            {
+                Text = "Gồm rương thưởng 1 lần",
+                AutoSize = true,
+                Location = new Point(858, 10),
+                ForeColor = UiTheme.TextMuted
+            };
+            _chkLookupBonus.CheckedChanged += delegate { RefreshLookupItems(); };
+
+            _btnLookupCopy = new ModernButton
+            {
+                Text = "Sao chép DS",
+                Kind = ModernButtonKind.Primary,
+                Glyph = GlyphKind.Copy,
+                CornerRadius = 9,
+                Size = new Size(122, 32),
+                Location = new Point(1040, 3)
+            };
+            _btnLookupCopy.Click += delegate { CopyLookupResults(); };
+            pnlFilterInner.Resize += delegate
+            {
+                _btnLookupCopy.Left = Math.Max(1000, pnlFilterInner.ClientSize.Width - _btnLookupCopy.Width - 2);
+            };
+
+            pnlFilterInner.Controls.AddRange(new Control[]
+            {
+                _lblLookupSearch, _txtLookupSearch, _lblLookupKind, _cmbLookupKind, _lblLookupStar, _cmbLookupStar,
+                _lblLookupDiff, _cmbLookupDiff, _chkLookupBonus, _btnLookupCopy
+            });
+            cardFilter.Controls.Add(pnlFilterInner);
+            pnlFilterWrap.Controls.Add(cardFilter);
+
+            // Body: Left Item List Card + Right Stage Drops Table Card
+            Panel pnlBody = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.AppBg };
+
+            // Left Card
+            CardPanel cardLeft = new CardPanel
+            {
+                Dock = DockStyle.Left,
+                Width = 344,
+                Padding = new Padding(14)
+            };
+            Panel pnlLeftInner = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+
+            _lblLookupLeftCount = new Label
+            {
+                Text = "DANH SÁCH VẬT PHẨM RỚT ẢI",
+                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
+                ForeColor = UiTheme.Primary,
+                Dock = DockStyle.Top,
+                Height = 26
+            };
+
+            // Bottom Selected Item Preview Strip inside Left Card
+            Panel pnlSelWrap = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 104,
+                BackColor = Color.White,
+                Padding = new Padding(0, 10, 0, 0)
+            };
+            Panel pnlSelBox = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = UiTheme.SoftBg,
+                Padding = new Padding(8)
+            };
+            _picLookupIcon = new PictureBox
+            {
+                Location = new Point(10, 10),
+                Size = new Size(72, 72),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.FromArgb(22, 30, 48)
+            };
+            _lblLookupSelTitle = new Label
+            {
+                Text = "Chọn 1 vật phẩm ở trên",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMain,
+                Location = new Point(92, 12),
+                Size = new Size(216, 22),
+                AutoEllipsis = true
+            };
+            _lblLookupSelSub = new Label
+            {
+                Text = "Gõ tên tướng/vật phẩm (VD: gildart, jellal, natsu...) để tra cứu nhanh.",
+                Font = new Font("Segoe UI", 8.25f),
+                ForeColor = UiTheme.TextMuted,
+                Location = new Point(92, 36),
+                Size = new Size(216, 48)
+            };
+            pnlSelBox.Controls.AddRange(new Control[] { _picLookupIcon, _lblLookupSelTitle, _lblLookupSelSub });
+            pnlSelWrap.Controls.Add(pnlSelBox);
+
+            _lstLookupItems = new ListBox
+            {
+                Dock = DockStyle.Fill,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 30,
+                IntegralHeight = false,
+                BackColor = Color.White,
+                ForeColor = UiTheme.TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9f)
+            };
+            _lstLookupItems.DrawItem += LstLookupItems_DrawItem;
+            _lstLookupItems.SelectedIndexChanged += delegate { RefreshLookupStages(); };
+
+            pnlLeftInner.Controls.Add(_lstLookupItems);
+            pnlLeftInner.Controls.Add(pnlSelWrap);
+            pnlLeftInner.Controls.Add(_lblLookupLeftCount);
+            cardLeft.Controls.Add(pnlLeftInner);
+
+            Panel gapLeft = new Panel { Dock = DockStyle.Left, Width = 12, BackColor = UiTheme.AppBg };
+
+            // Right Card: Stages Table + Selected Stage Full Drop Details
+            CardPanel cardRight = new CardPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(14)
+            };
+            Panel pnlRightInner = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+
+            _lblLookupStageHeader = new Label
+            {
+                Text = "CÁC ẢI RỚT VẬT PHẨM",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMain,
+                Dock = DockStyle.Top,
+                Height = 28,
+                UseMnemonic = false
+            };
+
+            Panel pnlDetailWrap = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 122,
+                BackColor = Color.White,
+                Padding = new Padding(0, 10, 0, 0)
+            };
+            _lblLookupDetTitle = new Label
+            {
+                Text = "TOÀN BỘ VẬT PHẨM RỚT CỦA ẢI ĐANG CHỌN (BOX 1–4 & THƯỞNG LẦN ĐẦU)",
+                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMuted,
+                Dock = DockStyle.Top,
+                Height = 20,
+                UseMnemonic = false
+            };
+            _txtLookupStageDetail = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 8.75f),
+                Text = "Bấm chọn 1 dòng ải ở bảng trên để xem đầy đủ EXP, Vàng, Cấp quái và toàn bộ vật phẩm rớt của ải đó."
+            };
+            pnlDetailWrap.Controls.Add(_txtLookupStageDetail);
+            pnlDetailWrap.Controls.Add(_lblLookupDetTitle);
+
+            _lvLookupStages = new ListView
+            {
+                Dock = DockStyle.Fill,
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                HideSelection = false,
+                BackColor = Color.White,
+                ForeColor = UiTheme.TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9f)
+            };
+            _lvLookupStages.Columns.Add("Chế độ", 124);
+            _lvLookupStages.Columns.Add("Vị trí", 78);
+            _lvLookupStages.Columns.Add("Chương", 205);
+            _lvLookupStages.Columns.Add("Ải", 195);
+            _lvLookupStages.Columns.Add("Rớt", 118);
+            _lvLookupStages.Columns.Add("Yêu cầu / Lượt / TL", 155);
+            _lvLookupStages.SelectedIndexChanged += delegate { UpdateLookupStageDetail(); };
+
+            pnlRightInner.Controls.Add(_lvLookupStages);
+            pnlRightInner.Controls.Add(pnlDetailWrap);
+            pnlRightInner.Controls.Add(_lblLookupStageHeader);
+            cardRight.Controls.Add(pnlRightInner);
+
+            pnlBody.Controls.Add(cardRight);
+            pnlBody.Controls.Add(gapLeft);
+            pnlBody.Controls.Add(cardLeft);
+
+            page.Controls.Add(pnlBody);
+            page.Controls.Add(pnlFilterWrap);
+        }
+
+        private void EnsureLookupLoaded()
+        {
+            if (_dropDb.IsLoaded) return;
+            Cursor oldCur = Cursor;
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                _dropDb.Load(_catalog.AssetsDir);
+                if (!_dropDb.IsLoaded)
+                {
+                    _lblLookupLeftCount.Text = "LỖI TẢI DỮ LIỆU TRA CỨU";
+                    _txtLookupStageDetail.Text = _dropDb.LoadError ?? "Không thể đọc dữ liệu bảng rớt ải.";
+                    return;
+                }
+                RefreshLookupItems();
+            }
+            finally
+            {
+                Cursor = oldCur;
+            }
+        }
+
+        private int GetLookupDiffFilter()
+        {
+            if (_cmbLookupDiff == null) return 0;
+            return _cmbLookupDiff.SelectedIndex; // 0=All, 1=Normal, 2=Hard, 3=Nightmare
+        }
+
+        private void RefreshLookupItems()
+        {
+            if (!_dropDb.IsLoaded) return;
+
+            string prevKey = null;
+            if (_lstLookupItems.SelectedIndex >= 0 && _lstLookupItems.SelectedIndex < _filteredDropGroups.Count)
+            {
+                DropTargetGroup prev = _filteredDropGroups[_lstLookupItems.SelectedIndex];
+                prevKey = ((int)prev.Kind).ToString() + ":" + prev.TemplateId.ToString();
+            }
+
+            string q = (_txtLookupSearch.Text ?? "").Trim().ToLowerInvariant();
+            int kindIdx = _cmbLookupKind.SelectedIndex;
+            int starFilter = 0;
+            if (_cmbLookupStar.SelectedIndex > 0)
+            {
+                string stTxt = _cmbLookupStar.SelectedItem.ToString().Replace("★", "");
+                int.TryParse(stTxt, out starFilter);
+            }
+            int diffFilter = GetLookupDiffFilter();
+            bool incBonus = _chkLookupBonus.Checked;
+
+            _filteredDropGroups.Clear();
+            for (int i = 0; i < _dropDb.TargetGroups.Count; i++)
+            {
+                DropTargetGroup g = _dropDb.TargetGroups[i];
+                if (kindIdx == 0 && g.Kind != DropItemKind.CharacterFragment) continue;
+                if (kindIdx == 1 && g.Kind != DropItemKind.CharacterCard) continue;
+                if (kindIdx == 2 && g.Kind != DropItemKind.Equipment) continue;
+                if (kindIdx == 3 && g.Kind != DropItemKind.Prop) continue;
+
+                if (starFilter > 0 && g.Star != starFilter) continue;
+
+                int cnt = g.CountHits(diffFilter, incBonus);
+                if (cnt <= 0) continue;
+
+                if (!string.IsNullOrEmpty(q))
+                {
+                    if (!g.SearchText.Contains(q)) continue;
+                }
+
+                _filteredDropGroups.Add(g);
+            }
+
+            _lblLookupLeftCount.Text = string.Format(
+                L10n.T("DANH SÁCH VẬT PHẨM ({0} mục · {1} ải)", "DROPPABLE ITEMS ({0} items · {1} stages)"),
+                _filteredDropGroups.Count, _dropDb.TotalStages);
+
+            _lstLookupItems.BeginUpdate();
+            _lstLookupItems.Items.Clear();
+            int restoreIdx = -1;
+            for (int i = 0; i < _filteredDropGroups.Count; i++)
+            {
+                DropTargetGroup g = _filteredDropGroups[i];
+                int cnt = g.CountHits(diffFilter, incBonus);
+                string prefix = g.Kind == DropItemKind.CharacterFragment ? "Mảnh " : (g.Kind == DropItemKind.CharacterCard ? "Thẻ " : "");
+                string label = (g.Star > 0)
+                    ? string.Format("[{0}★] {1}{2}  ({3} ải)", g.Star, prefix, g.Name, cnt)
+                    : string.Format("{0}{1}  ({2} ải)", prefix, g.Name, cnt);
+                _lstLookupItems.Items.Add(label);
+                if (prevKey != null && (((int)g.Kind).ToString() + ":" + g.TemplateId.ToString()) == prevKey)
+                {
+                    restoreIdx = i;
+                }
+            }
+            _lstLookupItems.EndUpdate();
+
+            if (_lstLookupItems.Items.Count > 0)
+            {
+                _lstLookupItems.SelectedIndex = (restoreIdx >= 0) ? restoreIdx : 0;
+            }
+            else
+            {
+                RefreshLookupStages();
+            }
+        }
+
+        private void LstLookupItems_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= _filteredDropGroups.Count) return;
+            DropTargetGroup g = _filteredDropGroups[e.Index];
+            bool sel = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+
+            Color bg = sel ? UiTheme.PrimarySoftBg : (e.Index % 2 == 0 ? Color.White : Color.FromArgb(250, 252, 255));
+            using (SolidBrush br = new SolidBrush(bg)) e.Graphics.FillRectangle(br, e.Bounds);
+
+            if (sel)
+            {
+                using (SolidBrush bar = new SolidBrush(UiTheme.Primary))
+                {
+                    e.Graphics.FillRectangle(bar, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
+                }
+            }
+
+            // Star badge color
+            Color starColor = UiTheme.TextMuted;
+            if (g.Star >= 7) starColor = Color.FromArgb(219, 39, 119);       // Magenta / 7★
+            else if (g.Star == 6) starColor = Color.FromArgb(220, 38, 38);   // Crimson / 6★
+            else if (g.Star == 5) starColor = Color.FromArgb(124, 58, 237);  // Purple / 5★
+            else if (g.Star == 4) starColor = Color.FromArgb(37, 99, 235);   // Blue / 4★
+            else if (g.Star == 3) starColor = Color.FromArgb(22, 163, 74);   // Green / 3★
+
+            int diffFilter = GetLookupDiffFilter();
+            bool incBonus = _chkLookupBonus.Checked;
+            int cnt = g.CountHits(diffFilter, incBonus);
+
+            string starTag = (g.Star > 0) ? (g.Star + "★") : "•";
+            string prefix = g.Kind == DropItemKind.CharacterFragment
+                ? L10n.T("Mảnh ", "Frag: ")
+                : (g.Kind == DropItemKind.CharacterCard ? L10n.T("Thẻ ", "Hero: ") : "");
+            string mainText = prefix + g.Name;
+            string cntText = cnt + L10n.T(" ải", " stg");
+
+            using (Font fBold = new Font("Segoe UI", 8.75f, FontStyle.Bold))
+            using (Font fNorm = new Font("Segoe UI", 9f, sel ? FontStyle.Bold : FontStyle.Regular))
+            using (SolidBrush bStar = new SolidBrush(starColor))
+            using (SolidBrush bMain = new SolidBrush(sel ? UiTheme.Primary : UiTheme.TextMain))
+            using (SolidBrush bCnt = new SolidBrush(UiTheme.TextMuted))
+            using (StringFormat sfL = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (StringFormat sfR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
+            {
+                Rectangle rStar = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, 30, e.Bounds.Height);
+                Rectangle rMain = new Rectangle(e.Bounds.X + 40, e.Bounds.Y, e.Bounds.Width - 98, e.Bounds.Height);
+                Rectangle rCnt = new Rectangle(e.Bounds.Right - 56, e.Bounds.Y, 48, e.Bounds.Height);
+
+                e.Graphics.DrawString(starTag, fBold, bStar, rStar, sfL);
+                e.Graphics.DrawString(mainText, fNorm, bMain, rMain, sfL);
+                e.Graphics.DrawString(cntText, fBold, bCnt, rCnt, sfR);
+            }
+        }
+
+        private void RefreshLookupStages()
+        {
+            _displayedStageHits.Clear();
+            _lvLookupStages.BeginUpdate();
+            _lvLookupStages.Items.Clear();
+
+            if (_lstLookupItems.SelectedIndex < 0 || _lstLookupItems.SelectedIndex >= _filteredDropGroups.Count)
+            {
+                _lvLookupStages.EndUpdate();
+                _lblLookupStageHeader.Text = "KHÔNG TÌM THẤY VẬT PHẨM PHÙ HỢP";
+                _lblLookupSelTitle.Text = "Không có kết quả";
+                _lblLookupSelSub.Text = "Hãy thử đổi bộ lọc Loại / Sao / Chế độ hoặc xóa từ khóa tìm kiếm.";
+                SetLookupPreviewImage(null);
+                _txtLookupStageDetail.Text = "";
+                return;
+            }
+
+            DropTargetGroup grp = _filteredDropGroups[_lstLookupItems.SelectedIndex];
+            int diffFilter = GetLookupDiffFilter();
+            bool incBonus = _chkLookupBonus.Checked;
+
+            int cNorm = 0, cHard = 0, cSss = 0;
+            for (int i = 0; i < grp.Hits.Count; i++)
+            {
+                StageDropEntry h = grp.Hits[i];
+                if (!incBonus && h.IsBonus) continue;
+                if (h.Stage.Difficulty == 1) cNorm++;
+                else if (h.Stage.Difficulty == 2) cHard++;
+                else cSss++;
+
+                if (diffFilter > 0 && h.Stage.Difficulty != diffFilter) continue;
+
+                _displayedStageHits.Add(h);
+                QuestStageInfo st = h.Stage;
+
+                ListViewItem lvi = new ListViewItem(st.DifficultyLabel);
+                lvi.UseItemStyleForSubItems = false;
+                lvi.BackColor = (_displayedStageHits.Count % 2 == 0) ? Color.FromArgb(248, 250, 254) : Color.White;
+
+                Color diffColor = (st.Difficulty == 1)
+                    ? Color.FromArgb(21, 128, 61)
+                    : ((st.Difficulty == 2) ? Color.FromArgb(194, 65, 12) : Color.FromArgb(147, 51, 234));
+                lvi.ForeColor = diffColor;
+                lvi.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+
+                lvi.SubItems.Add(st.MapPosLabel);
+                lvi.SubItems.Add(string.Format("Ch.{0} — {1}", st.ChapterNum, st.ChapterName));
+                lvi.SubItems.Add(string.Format(L10n.T("Ải {0} — {1}", "Stage {0} — {1}"), st.StageNum, st.StageName));
+                lvi.SubItems.Add(h.IsBonus
+                    ? string.Format(L10n.T("×{0} (Thưởng 1 lần)", "×{0} (1st Clear)"), h.Amount)
+                    : string.Format(L10n.T("×{0} (Rớt ải)", "×{0} (Drop)"), h.Amount));
+                lvi.SubItems.Add(string.Format(L10n.T("Lv.{0} · {1} lượt · {2} TL", "Lv.{0} · {1} runs · {2} AP"), st.ReqLevel, st.FightCount, st.Stamina));
+
+                for (int c = 1; c < lvi.SubItems.Count; c++)
+                {
+                    lvi.SubItems[c].BackColor = lvi.BackColor;
+                    lvi.SubItems[c].ForeColor = (c == 4 && h.IsBonus) ? Color.FromArgb(180, 83, 9) : UiTheme.TextMain;
+                }
+                _lvLookupStages.Items.Add(lvi);
+            }
+            _lvLookupStages.EndUpdate();
+
+            string kindStr = DropLookupDatabase.GetKindLabel(grp.Kind);
+            string starStr = grp.Star > 0 ? string.Format(" ({0}★)", grp.Star) : "";
+            _lblLookupStageHeader.Text = string.Format(
+                L10n.T("CÁC ẢI RỚT: {0} {1}{2} — {3} ẢI", "STAGES DROPPING: {0} {1}{2} — {3} STAGES"),
+                kindStr.ToUpperInvariant(), grp.Name.ToUpperInvariant(), starStr, _displayedStageHits.Count);
+            _lblLookupSelTitle.Text = string.Format("{0}: {1}{2}", kindStr, grp.Name, starStr);
+            _lblLookupSelSub.Text = string.Format(
+                L10n.T("ID: {0}\r\nNormal: {1} ải  ·  Hard: {2} ải  ·  SSS: {3} ải", "ID: {0}\r\nNormal: {1}  ·  Hard: {2}  ·  SSS: {3}"),
+                grp.TemplateId, cNorm, cHard, cSss);
+            UpdateLookupSelectedIcon(grp);
+
+            if (_lvLookupStages.Items.Count > 0)
+            {
+                _lvLookupStages.Items[0].Selected = true;
+            }
+            else
+            {
+                _txtLookupStageDetail.Text = "Không có ải nào trong chế độ đã lọc.";
+            }
+        }
+
+        private void SetLookupPreviewImage(Bitmap bmp)
+        {
+            Image old = _picLookupIcon.Image;
+            _picLookupIcon.Image = bmp;
+            if (old != null) old.Dispose();
+        }
+
+        private void UpdateLookupSelectedIcon(DropTargetGroup grp)
+        {
+            try
+            {
+                Bitmap itemBmp = null;
+                if (!string.IsNullOrEmpty(grp.ImageRelPath))
+                {
+                    string h = TamgCrypto.GetMd5Hex(grp.ImageRelPath);
+                    string p = _catalog.GetAssetPath(h);
+                    if (File.Exists(p)) itemBmp = TamgCrypto.LoadBitmapFromAssetFile(p);
+                }
+
+                Bitmap frmBmp = null;
+                if (grp.Star >= 1 && grp.Star <= 8)
+                {
+                    string fh = TamgCrypto.GetMd5Hex("images/squadRect_" + grp.Star + ".png");
+                    string fp = _catalog.GetAssetPath(fh);
+                    if (File.Exists(fp)) frmBmp = TamgCrypto.LoadBitmapFromAssetFile(fp);
+                }
+
+                if (itemBmp == null && frmBmp == null)
+                {
+                    SetLookupPreviewImage(null);
+                    return;
+                }
+
+                Bitmap canvas = new Bitmap(128, 128, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(canvas))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.FromArgb(22, 30, 48));
+                    if (frmBmp != null) g.DrawImage(frmBmp, 0, 0, 128, 128);
+                    if (itemBmp != null)
+                    {
+                        if (grp.Kind == DropItemKind.CharacterFragment || grp.Kind == DropItemKind.CharacterCard)
+                            g.DrawImage(itemBmp, 7, 7, 114, 114);
+                        else
+                            g.DrawImage(itemBmp, 14, 14, 100, 100);
+                    }
+                    if (grp.Kind == DropItemKind.CharacterFragment)
+                    {
+                        using (SolidBrush tagBg = new SolidBrush(Color.FromArgb(215, 37, 99, 235)))
+                        using (Font f = new Font("Segoe UI", 9.5f, FontStyle.Bold))
+                        using (SolidBrush wb = new SolidBrush(Color.White))
+                        {
+                            g.FillRectangle(tagBg, 6, 98, 54, 22);
+                            g.DrawString(L10n.T("MẢNH", "FRAG"), f, wb, 10, 100);
+                        }
+                    }
+                }
+                if (itemBmp != null) itemBmp.Dispose();
+                if (frmBmp != null) frmBmp.Dispose();
+                SetLookupPreviewImage(canvas);
+            }
+            catch
+            {
+                SetLookupPreviewImage(null);
+            }
+        }
+
+        private void UpdateLookupStageDetail()
+        {
+            if (_lvLookupStages.SelectedIndices.Count == 0) return;
+            int idx = _lvLookupStages.SelectedIndices[0];
+            if (idx < 0 || idx >= _displayedStageHits.Count) return;
+
+            QuestStageInfo st = _displayedStageHits[idx].Stage;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            sb.AppendFormat(L10n.T("[{0}] {1} — Ch.{2} ({3}) — Ải {4} ({5})   |   QuestID: {6}\r\n", "[{0}] {1} — Ch.{2} ({3}) — Stage {4} ({5})   |   QuestID: {6}\r\n"),
+                st.DifficultyLabel, st.MapPosLabel, st.ChapterNum, st.ChapterName, st.StageNum, st.StageName, st.QuestId);
+            sb.AppendFormat(L10n.T("Yêu cầu: Lv.{0}  ·  Quái Lv.{1}  ·  Lượt/ngày: {2}  ·  Thể lực: {3}  ·  EXP: {4}  ·  Vàng: {5:N0}\r\n", "Req: Lv.{0}  ·  Enemy Lv.{1}  ·  Runs/day: {2}  ·  Stamina: {3}  ·  EXP: {4}  ·  Gold: {5:N0}\r\n"),
+                st.ReqLevel, st.MonsterLevel, st.FightCount, st.Stamina, st.Exp, st.Gold);
+
+            sb.Append(L10n.T("Rớt trong ải: ", "Stage Drops: "));
+            bool firstFarm = true;
+            System.Text.StringBuilder bonusSb = new System.Text.StringBuilder();
+            for (int i = 0; i < st.AllDrops.Count; i++)
+            {
+                StageDropEntry d = st.AllDrops[i];
+                string starPart = d.ItemStar > 0 ? string.Format(" {0}★", d.ItemStar) : "";
+                string desc = string.Format("{0} {1}{2} ×{3}", d.KindLabel, d.ItemName, starPart, d.Amount);
+                if (d.IsBonus)
+                {
+                    if (bonusSb.Length > 0) bonusSb.Append(", ");
+                    bonusSb.Append(desc);
+                }
+                else
+                {
+                    if (!firstFarm) sb.Append("  |  ");
+                    sb.Append(desc);
+                    firstFarm = false;
+                }
+            }
+            if (bonusSb.Length > 0)
+            {
+                sb.Append(L10n.T("\r\nThưởng 1 lần (Bonus): ", "\r\nFirst Clear Bonus: ")).Append(bonusSb.ToString());
+            }
+            _txtLookupStageDetail.Text = sb.ToString();
+        }
+
+        private void CopyLookupResults()
+        {
+            if (_lstLookupItems.SelectedIndex < 0 || _lstLookupItems.SelectedIndex >= _filteredDropGroups.Count || _displayedStageHits.Count == 0)
+            {
+                MessageBox.Show("Chưa có kết quả nào để sao chép.", "Tra Cứu Ải", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            DropTargetGroup grp = _filteredDropGroups[_lstLookupItems.SelectedIndex];
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            sb.AppendFormat("=== {0}: {1} ({2}★) — {3} ải ===\r\n",
+                DropLookupDatabase.GetKindLabel(grp.Kind), grp.Name, grp.Star, _displayedStageHits.Count);
+            for (int i = 0; i < _displayedStageHits.Count; i++)
+            {
+                StageDropEntry h = _displayedStageHits[i];
+                QuestStageInfo st = h.Stage;
+                sb.AppendFormat("- [{0}] {1} | Ch.{2} ({3}) | Ải {4} ({5}) | ×{6}{7} | Lv.{8}, {9} lượt, {10} TL\r\n",
+                    st.DifficultyLabel, st.MapPosLabel, st.ChapterNum, st.ChapterName, st.StageNum, st.StageName,
+                    h.Amount, h.IsBonus ? " (Thưởng 1 lần)" : "", st.ReqLevel, st.FightCount, st.Stamina);
+            }
+            try
+            {
+                Clipboard.SetText(sb.ToString());
+                MessageBox.Show(string.Format("Đã sao chép danh sách {0} ải vào Clipboard!", _displayedStageHits.Count),
+                    "Sao chép thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch { }
         }
 
         private void BuildLogPage(Panel page)
@@ -2282,6 +3028,102 @@ namespace MagicOnlineAssetStudio
             }
         }
 
+        private void ReplaceComboItemsPreservingIndex(ComboBox cmb, object[] items)
+        {
+            if (cmb == null) return;
+            int idx = cmb.SelectedIndex;
+            cmb.BeginUpdate();
+            cmb.Items.Clear();
+            cmb.Items.AddRange(items);
+            if (idx >= 0 && idx < cmb.Items.Count) cmb.SelectedIndex = idx;
+            else if (cmb.Items.Count > 0) cmb.SelectedIndex = 0;
+            cmb.EndUpdate();
+        }
+
+        private void ApplyLanguage()
+        {
+            bool en = L10n.IsEn;
+            Text = en
+                ? string.Format("MagicOnline Asset Studio v{0} — Skins, Frames, Audio & Stage Drop Lookup", UpdateManager.CurrentVersion)
+                : string.Format("MagicOnline Asset Studio v{0} — Tùy Biến Ảnh, Khung, Trang Bị & Tra Cứu Ải", UpdateManager.CurrentVersion);
+
+            if (_btnLang != null) _btnLang.Text = en ? "EN ⇄ VI" : "VI ⇄ EN";
+            if (_btnBuildApk != null) _btnBuildApk.Text = en ? "Export APK (Build + Sign)" : "Xuất APK (Build + Sign)";
+            if (_btnOpenFolder != null) _btnOpenFolder.Text = en ? "Open Folder" : "Mở Thư mục";
+            if (_btnHeaderUpdate != null) _btnHeaderUpdate.Text = en ? "Update Ready" : "Cập nhật mới";
+
+            if (_navAssets != null) _navAssets.Text = en ? "Assets" : "Tài Nguyên";
+            if (_navAudio != null) _navAudio.Text = en ? "Audio" : "Âm Thanh";
+            if (_navLookup != null) _navLookup.Text = en ? "Drop DB" : "Tra Cứu Ải";
+            if (_navLog != null) _navLog.Text = en ? "Build Log" : "Nhật Ký";
+            if (_navInfo != null) _navInfo.Text = en ? "About" : "Thông Tin";
+
+            // Assets page controls
+            ReplaceComboItemsPreservingIndex(_cmbCat, en
+                ? new object[] { "Heroes (302)", "Star Frames & Cards (31)", "Equipment (89)", "Props & Items (84)", "Backgrounds (46)", "UI & Buttons (773)", "Other MD5 Assets (2,422)", "All Image Assets" }
+                : new object[] { "Nhân vật (302 tướng)", "Khung sao & Thẻ (31)", "Trang bị (89)", "Đạo cụ & Vật phẩm (84)", "Hình nền (46)", "Nút & Giao diện UI (773)", "Ảnh khác MD5 (2.422)", "Tất cả tài nguyên ảnh" });
+            ReplaceComboItemsPreservingIndex(_cmbStar, new object[] { en ? "All" : "Tất cả", "8★", "7★", "6★", "5★", "4★", "3★", "2★", "1★" });
+
+            if (_chkOnlyEdited != null) _chkOnlyEdited.Text = en ? "Show modified only (differs from stock)" : "Chỉ hiện mục đã sửa (khác bản gốc)";
+            if (_radBigFace != null) _radBigFace.Text = en ? "Full Body (bigFace)" : "Toàn Thân (bigFace)";
+            if (_radFace != null) _radFace.Text = en ? "Square Avatar (face)" : "Avatar Ô Vuông (face)";
+            if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar from Full Body" : "Cắt Avatar từ Toàn Thân";
+            if (_btnPickImg != null) _btnPickImg.Text = en ? "Choose Image..." : "Chọn ảnh từ máy...";
+            if (_btnFit != null) _btnFit.Text = en ? "Fit" : "Vừa khung";
+            if (_btnFill != null) _btnFill.Text = en ? "Fill" : "Lấp đầy";
+            if (_chkClipBottom != null) _chkClipBottom.Text = en ? "Clip above plaque (y=647)" : "Cắt trên đáy thẻ (y=647)";
+            if (_btnResetCrop != null) _btnResetCrop.Text = en ? "Reset Crop" : "Đặt lại vùng cắt";
+            if (_chkRemoveBlack != null) _chkRemoveBlack.Text = en ? "Remove black bg" : "Xóa nền đen";
+            if (_btnSaveAsset != null) _btnSaveAsset.Text = en ? "Save Asset" : "Lưu tài nguyên";
+            if (_btnRestoreAsset != null) _btnRestoreAsset.Text = en ? "Restore Stock" : "Khôi phục gốc";
+
+            // Audio page controls
+            if (_btnMiniStop != null) _btnMiniStop.Text = en ? "Stop" : "Dừng";
+            if (_btnPlAdd != null) _btnPlAdd.Text = en ? "Add MP3..." : "Thêm MP3...";
+            if (_btnPlPlay != null) _btnPlPlay.Text = en ? "Preview" : "Nghe thử";
+            if (_btnPlBoost != null) _btnPlBoost.Text = en ? "Boost Vol" : "Kích tiếng";
+            if (_btnPlUp != null) _btnPlUp.Text = en ? "Up" : "Lên";
+            if (_btnPlDown != null) _btnPlDown.Text = en ? "Down" : "Xuống";
+            if (_btnPlRemove != null) _btnPlRemove.Text = en ? "Del" : "Xóa";
+            if (_btnAudioPlay != null) _btnAudioPlay.Text = en ? "Preview" : "Nghe thử";
+            if (_btnAudioReplace != null) _btnAudioReplace.Text = en ? "Replace MP3..." : "Thay bằng MP3 khác...";
+            if (_btnAudioRestore != null) _btnAudioRestore.Text = en ? "Restore Stock" : "Khôi phục gốc";
+
+            // Lookup page controls
+            if (_lblLookupSearch != null) _lblLookupSearch.Text = en ? "Search / ID:" : "Tìm tên / ID:";
+            if (_lblLookupKind != null) _lblLookupKind.Text = en ? "Type:" : "Loại:";
+            if (_lblLookupStar != null) _lblLookupStar.Text = en ? "Star:" : "Sao:";
+            if (_lblLookupDiff != null) _lblLookupDiff.Text = en ? "Mode:" : "Chế độ:";
+            if (_chkLookupBonus != null) _chkLookupBonus.Text = en ? "Include 1st-clear bonus" : "Gồm rương thưởng 1 lần";
+            if (_btnLookupCopy != null) _btnLookupCopy.Text = en ? "Copy List" : "Sao chép DS";
+            if (_lblLookupDetTitle != null)
+                _lblLookupDetTitle.Text = en ? "ALL DROPS IN SELECTED STAGE (BOX 1–4 & 1ST-CLEAR BONUS)" : "TOÀN BỘ VẬT PHẨM RỚT CỦA ẢI ĐANG CHỌN (BOX 1–4 & THƯỞNG LẦN ĐẦU)";
+
+            ReplaceComboItemsPreservingIndex(_cmbLookupKind, en
+                ? new object[] { "Hero Fragments", "Hero Cards", "Equipment", "Props & Materials", "All Items" }
+                : new object[] { "Mảnh tướng (Fragment)", "Tướng nguyên con", "Trang bị (Equip)", "Đạo cụ / Nguyên liệu", "Tất cả vật phẩm" });
+            ReplaceComboItemsPreservingIndex(_cmbLookupStar, new object[] { en ? "All" : "Tất cả", "8★", "7★", "6★", "5★", "4★", "3★", "2★", "1★" });
+            ReplaceComboItemsPreservingIndex(_cmbLookupDiff, en
+                ? new object[] { "All Modes", "Normal", "Hard / Elite", "Nightmare (SSS)" }
+                : new object[] { "Tất cả chế độ", "Normal (Thường)", "Hard / Elite", "Nightmare (SSS)" });
+
+            if (_lvLookupStages != null && _lvLookupStages.Columns.Count >= 6)
+            {
+                _lvLookupStages.Columns[0].Text = en ? "Mode" : "Chế độ";
+                _lvLookupStages.Columns[1].Text = en ? "Map" : "Vị trí";
+                _lvLookupStages.Columns[2].Text = en ? "Chapter" : "Chương";
+                _lvLookupStages.Columns[3].Text = en ? "Stage" : "Ải";
+                _lvLookupStages.Columns[4].Text = en ? "Drop" : "Rớt";
+                _lvLookupStages.Columns[5].Text = en ? "Req / Runs / AP" : "Yêu cầu / Lượt / TL";
+            }
+
+            // Info / Update buttons
+            if (_btnCheckUpdate != null) _btnCheckUpdate.Text = en ? "Check Updates" : "Kiểm tra cập nhật";
+
+            RefreshStats();
+            if (_dropDb.IsLoaded) RefreshLookupItems();
+        }
+
         private void RefreshStats()
         {
             int modCnt = 0;
@@ -2289,8 +3131,11 @@ namespace MagicOnlineAssetStudio
             {
                 if (_catalog.IsModified(_catalog.Items[i])) modCnt++;
             }
-            _lblStats.Text = string.Format("Thư mục: {0}  |  Tổng mục: {1}  |  Đã tùy biến: {2}  |  FFmpeg: {3}",
-                _kitDir, _catalog.Items.Count, modCnt, _ffmpegExe != null ? "Có sẵn" : "Chưa có");
+            _lblStats.Text = string.Format(
+                L10n.T("Thư mục: {0}  |  Tổng mục: {1}  |  Đã tùy biến: {2}  |  FFmpeg: {3}",
+                       "Folder: {0}  |  Total: {1}  |  Modified: {2}  |  FFmpeg: {3}"),
+                _kitDir, _catalog.Items.Count, modCnt,
+                _ffmpegExe != null ? L10n.T("Có sẵn", "Ready") : L10n.T("Chưa có", "Missing"));
         }
 
         private BgmPlaybackMode GetSelectedBgmMode()
@@ -2320,7 +3165,7 @@ namespace MagicOnlineAssetStudio
 
             _isBuilding = true;
             _btnBuildApk.Enabled = false;
-            SwitchPage(2);
+            SwitchPage(3);
             _txtLog.Clear();
             AppendLog("=== BẮT ĐẦU ĐÓNG GÓI & KÝ APK ===");
 

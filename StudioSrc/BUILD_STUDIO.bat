@@ -16,8 +16,10 @@ echo Dang bien dich MagicOnline-AssetStudio.exe ...
 "%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /win32icon:"StudioSrc\app_icon.ico" /out:"MagicOnline-AssetStudio.exe" ^
     /reference:System.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll ^
     "StudioSrc\Program.cs" ^
+    "StudioSrc\L10n.cs" ^
     "StudioSrc\TamgCrypto.cs" ^
     "StudioSrc\AssetCatalog.cs" ^
+    "StudioSrc\DropLookupData.cs" ^
     "StudioSrc\ModernControls.cs" ^
     "StudioSrc\ImageEditorControl.cs" ^
     "StudioSrc\AudioHelper.cs" ^

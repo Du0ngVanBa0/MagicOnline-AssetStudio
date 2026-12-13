@@ -333,6 +333,7 @@ namespace MagicOnlineAssetStudio
     {
         Assets,
         Audio,
+        Lookup,
         BuildLog,
         Info
     }
@@ -443,6 +444,18 @@ namespace MagicOnlineAssetStudio
                     g.DrawLine(p, x + 18f, y + 3f, x + 18f, y + 14f);
                     g.FillEllipse(b, x + 4.5f, y + 13.5f, 5.5f, 4.5f);
                     g.FillEllipse(b, x + 14.5f, y + 11.5f, 5.5f, 4.5f);
+                }
+                else if (kind == SidebarIconKind.Lookup)
+                {
+                    g.DrawEllipse(p, x + 3f, y + 3f, 12.5f, 12.5f);
+                    g.DrawLine(p, x + 13.8f, y + 13.8f, x + 19f, y + 19f);
+                    if (filled)
+                    {
+                        using (SolidBrush sb = new SolidBrush(Color.FromArgb(45, c)))
+                        {
+                            g.FillEllipse(sb, x + 4f, y + 4f, 10.5f, 10.5f);
+                        }
+                    }
                 }
                 else if (kind == SidebarIconKind.BuildLog)
                 {
