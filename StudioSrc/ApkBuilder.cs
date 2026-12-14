@@ -52,7 +52,8 @@ namespace MagicOnlineAssetStudio
             if (!File.Exists(apktoolJar)) throw new FileNotFoundException("Khong tim thay tools\\apktool.jar");
             if (!File.Exists(signerJar)) throw new FileNotFoundException("Khong tim thay tools\\uber-apk-signer.jar");
 
-            // 1. Restore clean LoadingLayer & apktool.yml first
+            // 1. Always backup & restore clean LoadingLayer & apktool.yml first
+            catalog.EnsureBackup(LoadingLayerHash);
             string cleanLoadingBak = Path.Combine(catalog.BackupDir, LoadingLayerHash);
             string loadingDst = Path.Combine(assetsDir, LoadingLayerHash);
             if (File.Exists(cleanLoadingBak))
@@ -62,28 +63,42 @@ namespace MagicOnlineAssetStudio
 
             string cleanYmlBak = Path.Combine(catalog.BackupDir, "apktool.yml");
             string ymlPath = Path.Combine(decompDir, "apktool.yml");
+            if (File.Exists(ymlPath) && !File.Exists(cleanYmlBak))
+            {
+                File.Copy(ymlPath, cleanYmlBak, false);
+            }
             if (File.Exists(cleanYmlBak))
             {
                 File.Copy(cleanYmlBak, ymlPath, true);
             }
 
             List<string> extraNoCompress = new List<string>();
+            List<string> modifiedHashes = new List<string>();
+            HashSet<string> modifiedHashSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // Also scan catalog AmThanh items that were modified so every replaced mp3 hash is in doNotCompress
+            // Scan all modified catalog items so:
+            // (a) modified audio hashes are added to doNotCompress
+            // (b) modified asset hashes are protected from being shadowed by server hot-update files
             for (int i = 0; i < catalog.Items.Count; i++)
             {
                 AssetItem it = catalog.Items[i];
-                if (it.Category == "AmThanh" && catalog.IsModified(it))
+                bool m1 = catalog.IsHashModified(it.HashFile);
+                bool m2 = !string.IsNullOrEmpty(it.AltHashFile) && catalog.IsHashModified(it.AltHashFile);
+                if (m1 && modifiedHashSet.Add(it.HashFile)) modifiedHashes.Add(it.HashFile);
+                if (m2 && modifiedHashSet.Add(it.AltHashFile)) modifiedHashes.Add(it.AltHashFile);
+
+                if (it.Category == "AmThanh" && (m1 || m2))
                 {
                     if (!string.IsNullOrEmpty(it.HashFile)) extraNoCompress.Add("assets/" + it.HashFile);
                     if (!string.IsNullOrEmpty(it.AltHashFile)) extraNoCompress.Add("assets/" + it.AltHashFile);
                 }
             }
 
-            // 2. Apply BGM Mode
+            // 2. Apply BGM Mode & Hot-Update Skin Shield
+            List<string> luaTrackPaths = new List<string>();
             if (bgmMode == BgmPlaybackMode.PureAssetOnly)
             {
-                log("[1/4] Che do Nhac: 0% sua Lua (Giu nguyen 100% code & giao thuc goc).");
+                log("[1/4] Che do Nhac: Mac dinh game (khong mod playlist nhac).");
             }
             else
             {
@@ -94,7 +109,6 @@ namespace MagicOnlineAssetStudio
                 log(string.Format("[1/4] Dang nap {0} bai nhac vao Playlist ({1}, am luong {2}%)...",
                     countToUse, bgmMode.ToString(), volumePercent));
 
-                List<string> luaTrackPaths = new List<string>();
                 for (int i = 0; i < countToUse; i++)
                 {
                     PlaylistTrack tr = playlist[i];
@@ -107,6 +121,8 @@ namespace MagicOnlineAssetStudio
                     File.Copy(tr.FilePath, Path.Combine(assetsDir, h + ".mp3"), true);
                     extraNoCompress.Add("assets/" + h);
                     extraNoCompress.Add("assets/" + h + ".mp3");
+                    if (modifiedHashSet.Add(h)) modifiedHashes.Add(h);
+                    if (modifiedHashSet.Add(h + ".mp3")) modifiedHashes.Add(h + ".mp3");
                     luaTrackPaths.Add(rel);
                 }
 
@@ -123,8 +139,19 @@ namespace MagicOnlineAssetStudio
                 File.Copy(playlist[0].FilePath, Path.Combine(assetsDir, hBg + ".mp3"), true);
                 extraNoCompress.Add("assets/" + hLogin);
                 extraNoCompress.Add("assets/" + hBg);
+                if (modifiedHashSet.Add(hLogin)) modifiedHashes.Add(hLogin);
+                if (modifiedHashSet.Add(hLogin + ".mp3")) modifiedHashes.Add(hLogin + ".mp3");
+                if (modifiedHashSet.Add(hBg)) modifiedHashes.Add(hBg);
+                if (modifiedHashSet.Add(hBg + ".mp3")) modifiedHashes.Add(hBg + ".mp3");
+            }
 
-                InjectBgmPlaylistLua(loadingDst, bgmMode, luaTrackPaths, volumePercent);
+            if (modifiedHashes.Count > 0 || bgmMode != BgmPlaybackMode.PureAssetOnly)
+            {
+                if (modifiedHashes.Count > 0)
+                {
+                    log(string.Format("[1/4] Bao ve {0} file tai nguyen tuy bien (chong bi hot-update ghi de).", modifiedHashes.Count));
+                }
+                InjectLoadingLayerHooks(loadingDst, modifiedHashes, bgmMode, luaTrackPaths, volumePercent);
             }
 
             // Ensure all audio hashes are listed under doNotCompress in apktool.yml
@@ -176,30 +203,82 @@ namespace MagicOnlineAssetStudio
             return finalApk;
         }
 
-        private static void InjectBgmPlaylistLua(string loadingFilePath, BgmPlaybackMode mode, List<string> trackPaths, int volumePercent)
+        private static void InjectLoadingLayerHooks(
+            string loadingFilePath,
+            List<string> modifiedHashes,
+            BgmPlaybackMode mode,
+            List<string> trackPaths,
+            int volumePercent)
         {
             string lua = File.ReadAllText(loadingFilePath, Encoding.UTF8);
+
+            // Build hot-update shadow cleanup snippet for user-customized MD5 assets
+            string shieldSnippet = "";
+            if (modifiedHashes != null && modifiedHashes.Count > 0)
+            {
+                StringBuilder hashList = new StringBuilder();
+                for (int i = 0; i < modifiedHashes.Count; i++)
+                {
+                    if (i > 0) hashList.Append(", ");
+                    hashList.Append("\"").Append(modifiedHashes[i]).Append("\"");
+                }
+                shieldSnippet = string.Format(@"
+	-- [ASSET STUDIO SKIN SHIELD - REMOVE HOT-UPDATE SHADOW COPIES OF USER-MODIFIED ASSETS ONLY]
+	pcall(function()
+		local CUSTOM_HASHES = {{ {0} }}
+		local dirs = {{}}
+		if system and system.sdPath and system.sdPath ~= """" then
+			table.insert(dirs, system.sdPath .. (LoadingLayer.rootPath or ""com.taihai.yaowei/""))
+			table.insert(dirs, system.sdPath .. (LoadingLayer.expansionPath or ""com.taihai.yaowei.expansion/""))
+		end
+		if CCFileUtils and CCFileUtils.sharedFileUtils then
+			local wp = CCFileUtils:sharedFileUtils():getWritablePath()
+			if wp and wp ~= """" then
+				table.insert(dirs, wp .. (LoadingLayer.rootPath or ""com.taihai.yaowei/""))
+				table.insert(dirs, wp .. (LoadingLayer.expansionPath or ""com.taihai.yaowei.expansion/""))
+			end
+		end
+		for _, d in ipairs(dirs) do
+			for _, h in ipairs(CUSTOM_HASHES) do
+				pcall(os.remove, d .. h)
+			end
+		end
+	end)", hashList.ToString());
+            }
+
+            // Also run shield inside loadBeforeLua so login/logo skins work immediately on repeat launches
+            if (!string.IsNullOrEmpty(shieldSnippet))
+            {
+                string beforeAnchor = "function LoadingLayer:loadBeforeLua()\r\n\trequire \"script/Config\"";
+                string beforeAnchorLf = beforeAnchor.Replace("\r\n", "\n");
+                if (!lua.Contains(beforeAnchor) && lua.Contains(beforeAnchorLf)) beforeAnchor = beforeAnchorLf;
+                if (lua.Contains(beforeAnchor))
+                {
+                    lua = lua.Replace(beforeAnchor, "function LoadingLayer:loadBeforeLua()" + shieldSnippet + "\n\trequire \"script/Config\"");
+                }
+            }
+
             string anchor = "function LoadingLayer:loadAfterLua()\r\n\trequire \"script/Require\"\r\n\trequire \"script/ui/Require\"\r\n\trequire \"script/model/Require\"\r\nend";
             string anchorLf = anchor.Replace("\r\n", "\n");
             if (!lua.Contains(anchor) && lua.Contains(anchorLf)) anchor = anchorLf;
             if (!lua.Contains(anchor))
                 throw new Exception("Khong tim thay LoadingLayer:loadAfterLua() trong asset LoadingLayer.");
 
-            double volFloat = Math.Max(0.05, Math.Min(1.0, volumePercent / 100.0));
-            StringBuilder tracksLua = new StringBuilder();
-            for (int i = 0; i < trackPaths.Count; i++)
+            string bgmSnippet = "";
+            if (mode != BgmPlaybackMode.PureAssetOnly && trackPaths != null && trackPaths.Count > 0)
             {
-                if (i > 0) tracksLua.Append(", ");
-                tracksLua.Append("\"").Append(trackPaths[i]).Append("\"");
-            }
+                double volFloat = Math.Max(0.05, Math.Min(1.0, volumePercent / 100.0));
+                StringBuilder tracksLua = new StringBuilder();
+                for (int i = 0; i < trackPaths.Count; i++)
+                {
+                    if (i > 0) tracksLua.Append(", ");
+                    tracksLua.Append("\"").Append(trackPaths[i]).Append("\"");
+                }
 
-            string modeStr = (mode == BgmPlaybackMode.SingleLoopForever) ? "single"
-                : (mode == BgmPlaybackMode.PlaylistShuffle ? "shuffle" : "seq");
+                string modeStr = (mode == BgmPlaybackMode.SingleLoopForever) ? "single"
+                    : (mode == BgmPlaybackMode.PlaylistShuffle ? "shuffle" : "seq");
 
-            string block = string.Format(System.Globalization.CultureInfo.InvariantCulture, @"function LoadingLayer:loadAfterLua()
-	require ""script/Require""
-	require ""script/ui/Require""
-	require ""script/model/Require""
+                bgmSnippet = string.Format(System.Globalization.CultureInfo.InvariantCulture, @"
 
 	-- [ASSET STUDIO AUDIO ONLY - NO GAMEPLAY / SERVER LOGIC MODIFIED]
 	pcall(function()
@@ -311,9 +390,10 @@ namespace MagicOnlineAssetStudio
 				end
 			end
 		end
-	end)
-end", tracksLua.ToString(), modeStr, volFloat);
+	end)", tracksLua.ToString(), modeStr, volFloat);
+            }
 
+            string block = "function LoadingLayer:loadAfterLua()" + shieldSnippet + "\n\trequire \"script/Require\"\n\trequire \"script/ui/Require\"\n\trequire \"script/model/Require\"" + bgmSnippet + "\nend";
             string replaced = lua.Replace(anchor, block);
             File.WriteAllText(loadingFilePath, replaced, new UTF8Encoding(false));
         }

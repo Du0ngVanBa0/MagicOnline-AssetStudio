@@ -25,7 +25,7 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.5";
+        public const string CurrentVersion = "0.12.6";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
 
         static UpdateManager()
@@ -116,6 +116,7 @@ namespace MagicOnlineAssetStudio
                 req.Method = "GET";
                 req.UserAgent = "MagicOnline-AssetStudio/" + CurrentVersion;
                 req.Accept = "application/vnd.github+json";
+                req.KeepAlive = false;
                 req.Timeout = 8000;
                 req.ReadWriteTimeout = 8000;
 
@@ -159,6 +160,7 @@ namespace MagicOnlineAssetStudio
                 req.Method = "GET";
                 req.UserAgent = "MagicOnline-AssetStudio/" + CurrentVersion;
                 req.Accept = "application/vnd.github+json";
+                req.KeepAlive = false;
                 req.Timeout = 5000;
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
@@ -179,6 +181,7 @@ namespace MagicOnlineAssetStudio
                 req.Method = "GET";
                 req.UserAgent = "MagicOnline-AssetStudio/" + CurrentVersion;
                 req.AllowAutoRedirect = false;
+                req.KeepAlive = false;
                 req.Timeout = 8000;
 
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -391,37 +394,56 @@ namespace MagicOnlineAssetStudio
 
         private static void DownloadFileWithProgress(string url, string dstPath, Action<int, string> onProgress)
         {
-            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Method = "GET";
-            req.UserAgent = "MagicOnline-AssetStudio/" + CurrentVersion;
-            req.AllowAutoRedirect = true;
-            req.Timeout = 20000;
-            req.ReadWriteTimeout = 30000;
-
-            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-            using (Stream rs = resp.GetResponseStream())
-            using (FileStream fs = File.Create(dstPath))
+            Exception lastEx = null;
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                long total = resp.ContentLength;
-                byte[] buf = new byte[16384];
-                long got = 0;
-                int n;
-                int lastPct = -1;
-                while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                try
                 {
-                    fs.Write(buf, 0, n);
-                    got += n;
-                    if (total > 0 && onProgress != null)
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Method = "GET";
+                    req.UserAgent = "MagicOnline-AssetStudio/" + CurrentVersion;
+                    req.AllowAutoRedirect = true;
+                    req.KeepAlive = false;
+                    req.Timeout = 30000;
+                    req.ReadWriteTimeout = 60000;
+
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream rs = resp.GetResponseStream())
+                    using (FileStream fs = File.Create(dstPath))
                     {
-                        int pct = 5 + (int)((got * 80L) / total);
-                        if (pct != lastPct)
+                        long total = resp.ContentLength;
+                        byte[] buf = new byte[32768];
+                        long got = 0;
+                        int n;
+                        int lastPct = -1;
+                        while ((n = rs.Read(buf, 0, buf.Length)) > 0)
                         {
-                            lastPct = pct;
-                            onProgress(pct, string.Format("Đang tải... {0} KB / {1} KB", got / 1024, total / 1024));
+                            fs.Write(buf, 0, n);
+                            got += n;
+                            if (total > 0 && onProgress != null)
+                            {
+                                int pct = 5 + (int)((got * 80L) / total);
+                                if (pct != lastPct)
+                                {
+                                    lastPct = pct;
+                                    onProgress(pct, string.Format("Đang tải... {0:0.0} MB / {1:0.0} MB", got / 1048576.0, total / 1048576.0));
+                                }
+                            }
                         }
+                    }
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastEx = ex;
+                    if (attempt < 3)
+                    {
+                        if (onProgress != null) onProgress(5, string.Format("Kết nối gián đoạn, thử lại ({0}/3)...", attempt + 1));
+                        System.Threading.Thread.Sleep(1200);
                     }
                 }
             }
+            if (lastEx != null) throw lastEx;
         }
 
         private static void LaunchSelfSwapScript(string currentExe, string stagedExe, int pid)
