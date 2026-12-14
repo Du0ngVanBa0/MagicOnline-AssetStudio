@@ -20,6 +20,8 @@ echo Dang bien dich MagicOnline-AssetStudio.exe ...
     "StudioSrc\TamgCrypto.cs" ^
     "StudioSrc\AssetCatalog.cs" ^
     "StudioSrc\DropLookupData.cs" ^
+    "StudioSrc\HeroInfoData.cs" ^
+    "StudioSrc\HeroInfoView.cs" ^
     "StudioSrc\ModernControls.cs" ^
     "StudioSrc\ImageEditorControl.cs" ^
     "StudioSrc\AudioHelper.cs" ^

@@ -16,6 +16,7 @@ namespace MagicOnlineAssetStudio
 
         private readonly string _kitDir;
         private readonly AssetCatalog _catalog;
+        private readonly HeroInfoDatabase _heroDb = new HeroInfoDatabase();
         private readonly string _ffmpegExe;
 
         // Header
@@ -70,6 +71,14 @@ namespace MagicOnlineAssetStudio
 
         private PictureBox _picPreview;
         private Label _lblPreviewCaption;
+        private Panel _pnlRightTabs;
+        private ModernButton _btnRightTabPreview;
+        private ModernButton _btnRightTabHeroInfo;
+        private CardPanel _pnlPreviewFrame;
+        private HeroInfoPanel _heroInfoPanel;
+        private Panel _pnlHeroInfoFooter;
+        private ModernButton _btnOpenHeroDialog;
+        private bool _showingHeroInfoTab;
 
         // View 2: Audio & BGM Playlist Studio
         private RadioButton _radBgmPure;
@@ -167,6 +176,7 @@ namespace MagicOnlineAssetStudio
             _catalog = new AssetCatalog(kitDir);
             L10n.LoadPreference(_catalog.ToolsDir);
             _catalog.Load();
+            _heroDb.LoadFromAssets(_catalog.AssetsDir);
             _ffmpegExe = AudioHelper.FindFfmpeg(_catalog.ToolsDir);
 
             Text = string.Format("MagicOnline Asset Studio v{0} — Tùy Biến Ảnh, Khung, Trang Bị & Nhạc Nền", UpdateManager.CurrentVersion);
@@ -558,48 +568,93 @@ namespace MagicOnlineAssetStudio
             pnlLeftInner.Controls.Add(_lblAssetMeta);
             cardLeft.Controls.Add(pnlLeftInner);
 
-            // Right Card: Live Preview
+            // Right Card: Live Preview + Full In-Game Hero Info
             CardPanel cardRight = new CardPanel
             {
                 Dock = DockStyle.Right,
-                Width = 342,
+                Width = 378,
                 Padding = new Padding(14)
             };
 
             Panel pnlRightInner = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
 
-            Panel pnlPrevHeader = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = Color.White };
+            Panel pnlPrevHeader = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Color.White };
             pnlPrevHeader.Paint += delegate(object s, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using (SolidBrush gb = new SolidBrush(UiTheme.LiveGreen))
                 {
-                    e.Graphics.FillEllipse(gb, 2, 11, 10, 10);
+                    e.Graphics.FillEllipse(gb, 2, 9, 10, 10);
                 }
             };
             Label lPrevTitle = new Label
             {
-                Text = "XEM TRƯỚC TRONG GAME (LIVE PREVIEW)",
+                Text = "XEM TRƯỚC & THÔNG TIN TƯỚNG",
                 Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
                 AutoSize = true,
-                Location = new Point(18, 8)
+                Location = new Point(18, 6)
             };
             pnlPrevHeader.Controls.Add(lPrevTitle);
+
+            // Segmented Switcher for Heroes: [Live Preview] | [Hero Info]
+            _pnlRightTabs = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 38,
+                BackColor = Color.White,
+                Padding = new Padding(0, 2, 0, 6)
+            };
+            _btnRightTabPreview = new ModernButton
+            {
+                Text = "Xem trước 1:1",
+                Kind = ModernButtonKind.Primary,
+                Location = new Point(0, 2),
+                Size = new Size(168, 30)
+            };
+            _btnRightTabPreview.Click += delegate { SetRightPanelMode(false); };
+
+            _btnRightTabHeroInfo = new ModernButton
+            {
+                Text = "Thông tin tướng",
+                Kind = ModernButtonKind.Soft,
+                Location = new Point(176, 2),
+                Size = new Size(172, 30)
+            };
+            _btnRightTabHeroInfo.Click += delegate { SetRightPanelMode(true); };
+            _pnlRightTabs.Controls.AddRange(new Control[] { _btnRightTabPreview, _btnRightTabHeroInfo });
 
             _lblPreviewCaption = new Label
             {
                 Text = "Ghép chuẩn 1:1 theo thứ tự lớp hiển thị thật trong game",
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
                 BackColor = Color.White,
                 Dock = DockStyle.Bottom,
-                Height = 38,
+                Height = 34,
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
             };
 
-            CardPanel previewFrame = new CardPanel
+            _pnlHeroInfoFooter = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 40,
+                Padding = new Padding(0, 6, 0, 0),
+                BackColor = Color.White
+            };
+            _btnOpenHeroDialog = new ModernButton
+            {
+                Text = "Xem Full Thông Tin Tướng (Skill / Awake / Kích duyên)",
+                Kind = ModernButtonKind.Soft,
+                Dock = DockStyle.Fill
+            };
+            _btnOpenHeroDialog.Click += BtnOpenHeroDialog_Click;
+            _pnlHeroInfoFooter.Controls.Add(_btnOpenHeroDialog);
+
+            Panel pnlRightBody = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+
+            _pnlPreviewFrame = new CardPanel
             {
                 Dock = DockStyle.Fill,
                 FillColor = UiTheme.PreviewNavy,
@@ -613,11 +668,22 @@ namespace MagicOnlineAssetStudio
                 BackColor = UiTheme.PreviewNavy,
                 SizeMode = PictureBoxSizeMode.Zoom
             };
-            previewFrame.Controls.Add(_picPreview);
+            _pnlPreviewFrame.Controls.Add(_picPreview);
 
-            pnlRightInner.Controls.Add(previewFrame);
+            _heroInfoPanel = new HeroInfoPanel
+            {
+                Dock = DockStyle.Fill,
+                Visible = false
+            };
+
+            pnlRightBody.Controls.Add(_pnlPreviewFrame);
+            pnlRightBody.Controls.Add(_heroInfoPanel);
+
+            pnlRightInner.Controls.Add(pnlRightBody);
+            pnlRightInner.Controls.Add(_pnlRightTabs);
             pnlRightInner.Controls.Add(pnlPrevHeader);
             pnlRightInner.Controls.Add(_lblPreviewCaption);
+            pnlRightInner.Controls.Add(_pnlHeroInfoFooter);
             cardRight.Controls.Add(pnlRightInner);
 
             // Center Card: Editor Canvas & Tools
@@ -2580,6 +2646,61 @@ namespace MagicOnlineAssetStudio
             SyncZoomSlider();
             RefreshPreviewCache();
             RenderCompositePreview(true);
+            UpdateRightHeroInfoUi();
+        }
+
+        private HeroFullInfo GetSelectedHeroInfo()
+        {
+            if (_selectedItem == null || _selectedItem.Category != "NhanVat" || !_heroDb.IsLoaded) return null;
+            int charId = 0;
+            int.TryParse(_selectedItem.Id, out charId);
+            return _heroDb.GetHero(charId, _selectedItem.SubType);
+        }
+
+        private void SetRightPanelMode(bool showHeroInfo)
+        {
+            HeroFullInfo hero = GetSelectedHeroInfo();
+            if (showHeroInfo && hero == null) showHeroInfo = false;
+            _showingHeroInfoTab = showHeroInfo;
+
+            if (_pnlPreviewFrame != null) _pnlPreviewFrame.Visible = !showHeroInfo;
+            if (_lblPreviewCaption != null) _lblPreviewCaption.Visible = !showHeroInfo;
+            if (_heroInfoPanel != null) _heroInfoPanel.Visible = showHeroInfo;
+
+            if (_btnRightTabPreview != null)
+            {
+                _btnRightTabPreview.Kind = showHeroInfo ? ModernButtonKind.Soft : ModernButtonKind.Primary;
+                _btnRightTabPreview.Invalidate();
+            }
+            if (_btnRightTabHeroInfo != null)
+            {
+                _btnRightTabHeroInfo.Kind = showHeroInfo ? ModernButtonKind.Primary : ModernButtonKind.Soft;
+                _btnRightTabHeroInfo.Invalidate();
+            }
+        }
+
+        private void UpdateRightHeroInfoUi()
+        {
+            HeroFullInfo hero = GetSelectedHeroInfo();
+            bool hasHero = (hero != null);
+            if (_pnlRightTabs != null) _pnlRightTabs.Visible = hasHero;
+            if (_pnlHeroInfoFooter != null) _pnlHeroInfoFooter.Visible = hasHero;
+            if (_heroInfoPanel != null) _heroInfoPanel.SetHero(hero);
+
+            if (!hasHero && _showingHeroInfoTab)
+            {
+                SetRightPanelMode(false);
+            }
+        }
+
+        private void BtnOpenHeroDialog_Click(object sender, EventArgs e)
+        {
+            HeroFullInfo hero = GetSelectedHeroInfo();
+            if (hero == null) return;
+            using (HeroInfoDialog dlg = new HeroInfoDialog(hero, _picPreview != null ? _picPreview.Image : null, Icon))
+            {
+                dlg.ShowDialog(this);
+            }
         }
 
         private void SyncZoomSlider()
@@ -3076,6 +3197,9 @@ namespace MagicOnlineAssetStudio
             if (_chkRemoveBlack != null) _chkRemoveBlack.Text = en ? "Remove black bg" : "Xóa nền đen";
             if (_btnSaveAsset != null) _btnSaveAsset.Text = en ? "Save Asset" : "Lưu tài nguyên";
             if (_btnRestoreAsset != null) _btnRestoreAsset.Text = en ? "Restore Stock" : "Khôi phục gốc";
+            if (_btnRightTabPreview != null) _btnRightTabPreview.Text = en ? "1:1 Preview" : "Xem trước 1:1";
+            if (_btnRightTabHeroInfo != null) _btnRightTabHeroInfo.Text = en ? "Hero Info" : "Thông tin tướng";
+            if (_btnOpenHeroDialog != null) _btnOpenHeroDialog.Text = en ? "Open Full Hero Info (Skills / Awake / Fate)" : "Xem Full Thông Tin Tướng (Skill / Awake / Kích duyên)";
 
             // Audio page controls
             if (_btnMiniStop != null) _btnMiniStop.Text = en ? "Stop" : "Dừng";
@@ -3122,6 +3246,7 @@ namespace MagicOnlineAssetStudio
 
             RefreshStats();
             if (_dropDb.IsLoaded) RefreshLookupItems();
+            UpdateRightHeroInfoUi();
         }
 
         private void RefreshStats()
