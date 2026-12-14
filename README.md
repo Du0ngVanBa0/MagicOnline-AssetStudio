@@ -38,7 +38,7 @@
 
 ### 📦 Hướng dẫn sử dụng
 1. Tải bản mới nhất tại trang **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
-2. Đặt `MagicOnline-AssetStudio.exe` vào thư mục `MagicOnline-SkinKit` và mở lên sử dụng.
+2. Tải gói **`MagicOnline-SkinKit-v0.12.2.zip`** (đã bao gồm đầy đủ `MagicOnline-AssetStudio.exe`, bộ tài nguyên gốc `apk_decompiled` và `tools`), giải nén rồi mở **`MagicOnline-AssetStudio.exe`** *(chỉ tải lẻ `.exe` khi bạn đã có sẵn thư mục `MagicOnline-SkinKit` từ bản cũ)*.
 3. Chỉnh sửa ảnh/nhạc theo ý muốn → bấm **Xuất APK (Build + Sign)** ở góc trên bên phải.
 
 ---
@@ -56,7 +56,7 @@
 
 ### 📦 Getting Started
 1. Download the latest release from **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
-2. Place `MagicOnline-AssetStudio.exe` inside your `MagicOnline-SkinKit` folder and launch it.
+2. Download **`MagicOnline-SkinKit-v0.12.2.zip`** (includes `MagicOnline-AssetStudio.exe`, clean original `apk_decompiled` assets, and `tools`), extract it, and launch **`MagicOnline-AssetStudio.exe`** *(only download standalone `.exe` if updating an existing `MagicOnline-SkinKit` folder)*.
 3. Customize your visuals/audio and click **Export APK (Build + Sign)** in the top-right corner.
 
 ---
