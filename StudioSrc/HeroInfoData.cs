@@ -15,8 +15,11 @@ namespace MagicOnlineAssetStudio
         public int GrowValue;
         public int Chance;       // per-1000 (e.g. 300 = 30%)
         public int Scope;
+        public int Party;     // 1=Allies, 2=Enemies
+        public int SkillType; // 1=Attack, 2=Heal, 3=Buff, 4=Control
         public int StatusId;
         public string StatusName;
+        public string StatusEffect;
         public int StatusRound;
         public int StatusChance; // per-1000 (e.g. 500 = 50%)
         public int SpCost;
@@ -164,8 +167,11 @@ namespace MagicOnlineAssetStudio
 
             sb.AppendLine();
             sb.AppendLine(L10n.T("=== CHỈ SỐ CƠ BẢN (TĂNG TRƯỞNG) ===", "=== BASE STATS (GROWTH) ==="));
-            sb.AppendFormat("HP: {0:N0} (+{1:N0}) | ATK: {2:N0} (+{3:N0}) | DEF: {4:N0} (+{5:N0}) | Magic: {6:N0} (+{7:N0})",
-                HpBase, HpGrow, AttBase, AttGrow, DefBase, DefGrow, MpBase, MpGrow);
+            sb.AppendFormat("HP: {0:N0} (+{1}) | ATK: {2:N0} (+{3}) | DEF: {4:N0} (+{5}) | Magic: {6:N0} (+{7})",
+                HpBase, HeroInfoDatabase.FormatGrowPerLv(HpGrow),
+                AttBase, HeroInfoDatabase.FormatGrowPerLv(AttGrow),
+                DefBase, HeroInfoDatabase.FormatGrowPerLv(DefGrow),
+                MpBase, HeroInfoDatabase.FormatGrowPerLv(MpGrow));
             sb.AppendLine();
 
             List<string> sec = new List<string>();
@@ -181,20 +187,32 @@ namespace MagicOnlineAssetStudio
             sb.AppendLine(L10n.T("=== KỸ NĂNG (SKILLS) ===", "=== SKILLS ==="));
             if (UltimateSkill != null)
             {
-                sb.AppendFormat("[Ultimate] {0} (SP: {1}, {2}% + {3}%/lv)",
-                    UltimateSkill.Name, Sp, UltimateSkill.BaseValue, UltimateSkill.GrowValue);
-                if (!string.IsNullOrEmpty(UltimateSkill.StatusName) && UltimateSkill.StatusChance > 0)
+                List<string> uTags = new List<string>();
+                if (Sp > 0) uTags.Add("SP " + Sp);
+                if (UltimateSkill.BaseValue > 0 && UltimateSkill.SkillType != 3)
                 {
-                    sb.AppendFormat(" | {0} ({1}% - {2}R)",
-                        UltimateSkill.StatusName, (UltimateSkill.StatusChance / 10.0).ToString("0.#"), UltimateSkill.StatusRound);
+                    string pfx = (UltimateSkill.SkillType == 2) ? "Heal " : "DMG ";
+                    uTags.Add(string.Format("{0}{1}%", pfx, UltimateSkill.BaseValue));
                 }
+                if (!string.IsNullOrEmpty(UltimateSkill.StatusEffect) && UltimateSkill.StatusChance > 0)
+                {
+                    uTags.Add(HeroInfoDatabase.FormatStatusTag(UltimateSkill.StatusEffect, UltimateSkill.StatusChance, UltimateSkill.StatusRound));
+                }
+                sb.AppendFormat("[Ultimate] {0}{1}",
+                    UltimateSkill.Name, uTags.Count > 0 ? " (" + string.Join(" | ", uTags.ToArray()) + ")" : "");
                 sb.AppendLine();
                 sb.AppendLine("  " + UltimateSkill.Description);
             }
             if (TalentSkill != null)
             {
-                sb.AppendFormat("[Talent / Nội tại] {0} ({1}%, {2}% + {3}%/lv)",
-                    TalentSkill.Name, (TalentSkill.Chance / 10.0).ToString("0.#"), TalentSkill.BaseValue, TalentSkill.GrowValue);
+                List<string> tTags = new List<string>();
+                if (TalentSkill.Chance > 0) tTags.Add((TalentSkill.Chance / 10.0).ToString("0.#") + "%");
+                if (TalentSkill.BaseValue > 0)
+                {
+                    tTags.Add(string.Format("DMG {0}%", TalentSkill.BaseValue));
+                }
+                sb.AppendFormat("[Talent / Nội tại] {0}{1}",
+                    TalentSkill.Name, tTags.Count > 0 ? " (" + string.Join(" | ", tTags.ToArray()) + ")" : "");
                 sb.AppendLine();
                 sb.AppendLine("  " + TalentSkill.Description);
             }
@@ -462,12 +480,15 @@ namespace MagicOnlineAssetStudio
             Dictionary<string, string> d;
             if (id <= 0 || !ults.TryGetValue(id, out d)) return null;
             int stId = GetInt(d, "statusId");
+            int stype = GetInt(d, "type");
             string stName = "";
+            string stEffect = "";
             int stRound = 0;
             Dictionary<string, string> st;
             if (stId > 0 && stats.TryGetValue(stId, out st))
             {
                 stName = CleanStr(GetStr(st, "name"));
+                stEffect = DecodeStatusEffect(st);
                 stRound = GetInt(st, "round");
             }
             return new HeroSkillInfo
@@ -476,33 +497,130 @@ namespace MagicOnlineAssetStudio
                 Name = CleanStr(GetStr(d, "name")),
                 Description = CleanStr(GetStr(d, "description")),
                 Star = GetInt(d, "star"),
-                BaseValue = GetInt(d, "baseValue"),
-                GrowValue = GetInt(d, "growValue"),
+                BaseValue = (stype == 3) ? 0 : GetInt(d, "baseValue"),
+                GrowValue = (stype == 3) ? 0 : GetInt(d, "growValue"),
                 Scope = GetInt(d, "scope"),
+                Party = GetInt(d, "party"),
+                SkillType = stype,
                 StatusId = stId,
                 StatusName = stName,
+                StatusEffect = stEffect,
                 StatusRound = stRound,
                 StatusChance = GetInt(d, "statusChance"),
                 SpCost = spCost
             };
         }
 
-        public static string GetScopeLabel(int scope)
+        public static string FormatGrowPerLv(int rawGrow)
         {
+            if (rawGrow % 10 == 0) return (rawGrow / 10).ToString("N0") + "/lv";
+            return (rawGrow / 10.0).ToString("N1", System.Globalization.CultureInfo.InvariantCulture) + "/lv";
+        }
+
+        public static string FormatStatusTag(string effect, int chance, int round)
+        {
+            if (string.IsNullOrEmpty(effect)) return "";
+            List<string> meta = new List<string>();
+            if (chance > 0 && chance < 1000) meta.Add(FormatPm(chance));
+            if (round > 0) meta.Add(round + "R");
+            return meta.Count > 0 ? string.Format("{0} ({1})", effect, string.Join(" · ", meta.ToArray())) : effect;
+        }
+
+        private static string FormatPm(int v)
+        {
+            if (v % 10 == 0) return (v / 10) + "%";
+            return (v / 10.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
+
+        private static string DecodeStatusEffect(Dictionary<string, string> st)
+        {
+            List<KeyValuePair<int, int>> effs = new List<KeyValuePair<int, int>>();
+            HashSet<int> eids = new HashSet<int>();
+            for (int i = 1; i <= 4; i++)
+            {
+                int eid = GetInt(st, "effectId" + i);
+                int ev = GetInt(st, "effectValue" + i);
+                if (eid > 0)
+                {
+                    effs.Add(new KeyValuePair<int, int>(eid, ev));
+                    eids.Add(eid);
+                }
+            }
+            List<string> parts = new List<string>();
+            if (eids.Contains(1) && eids.Contains(2) && eids.Contains(4) && eids.Contains(6))
+                parts.Add("Freeze");
+            else if (eids.Contains(1) && eids.Contains(2))
+                parts.Add("Stun");
+            else
+            {
+                if (eids.Contains(1)) parts.Add("Disarm");
+                if (eids.Contains(2)) parts.Add("Silence");
+                if (eids.Contains(4) && eids.Contains(6)) parts.Add("Weak");
+                else if (eids.Contains(6)) parts.Add("Depressed");
+            }
+            if (eids.Contains(7)) parts.Add("Stealth");
+
+            for (int i = 0; i < effs.Count; i++)
+            {
+                int eid = effs[i].Key;
+                int ev = effs[i].Value;
+                if (eid == 1 || eid == 2 || eid == 4 || eid == 6 || eid == 7) continue;
+                switch (eid)
+                {
+                    case 8: parts.Add("+" + FormatPm(ev) + " HP"); break;
+                    case 9: parts.Add("+" + ev + " SP"); break;
+                    case 10: parts.Add((ev >= 0 ? "+" : "") + FormatPm(ev) + " ATK"); break;
+                    case 11: parts.Add((ev >= 0 ? "+" : "") + FormatPm(ev) + " DEF"); break;
+                    case 12: parts.Add((ev >= 0 ? "+" : "") + FormatPm(ev) + " Magic"); break;
+                    case 24: parts.Add("+" + FormatPm(ev) + " DMG"); break;
+                    case 25: parts.Add("+" + FormatPm(ev) + " ATK"); break;
+                    case 26: parts.Add("+" + FormatPm(ev) + " Dodge"); break;
+                    case 29: parts.Add("Purify"); break;
+                    case 30: parts.Add("Immunity"); break;
+                    case 32: parts.Add("Poison " + FormatPm(ev) + "/R"); break;
+                    case 33: parts.Add("-" + ev + " SP"); break;
+                    case 34: parts.Add("-" + FormatPm(ev) + " ATK"); break;
+                    case 35: parts.Add("-" + FormatPm(ev) + " DEF"); break;
+                    case 36: parts.Add("-" + FormatPm(ev) + " Magic"); break;
+                    case 58:
+                        int extra = ev - 1000;
+                        parts.Add(extra > 0 ? ("+" + FormatPm(extra) + " DMG Taken") : ("Frost " + FormatPm(ev)));
+                        break;
+                    case 60:
+                        int red = 1000 - ev;
+                        parts.Add("-" + FormatPm(red) + " DMG Taken");
+                        break;
+                }
+            }
+            return string.Join(", ", parts.ToArray());
+        }
+
+        public static string GetScopeLabel(int scope, int party = 0)
+        {
+            bool isAlly = (party == 1);
             switch (scope)
             {
-                case 1: return L10n.T("1 mục tiêu hàng trước", "Single Front");
-                case 2: return L10n.T("1 mục tiêu ngẫu nhiên", "Single Random");
-                case 4: return L10n.T("Bản thân", "Self");
-                case 5: return L10n.T("Hàng trước (3 mục tiêu)", "Front Row");
-                case 6: return L10n.T("Hàng sau", "Back Row");
-                case 7: return L10n.T("Mục tiêu ít máu nhất", "Lowest HP");
-                case 8: return L10n.T("Hàng sau (3 mục tiêu)", "Back Row");
-                case 9: return L10n.T("Hàng trước", "Front Row");
-                case 10: return L10n.T("Hàng dọc (2 mục tiêu)", "Vertical Column");
-                case 11: return L10n.T("Đồng đội", "Allies");
-                case 12: return L10n.T("Toàn bộ địch", "All Enemies");
-                case 13: return L10n.T("Toàn bộ đồng đội", "All Allies");
+                case 1: return L10n.T("1 mục tiêu", "Single Target");
+                case 2: return L10n.T("1 mục tiêu ngẫu nhiên", "Random 1 Target");
+                case 3: return L10n.T("Ngẫu nhiên hàng trước", "Front Row Random");
+                case 4: return L10n.T("Ngẫu nhiên hàng sau", "Back Row Random");
+                case 5: return L10n.T("Ít máu nhất", "Lowest HP");
+                case 6: return L10n.T("2 mục tiêu ngẫu nhiên", "Random 2 Targets");
+                case 7: return isAlly ? L10n.T("3 đồng đội", "3 Allies") : L10n.T("3 mục tiêu ngẫu nhiên", "Random 3 Targets");
+                case 8: return L10n.T("Hàng sau", "Back Row");
+                case 9: return isAlly ? L10n.T("Đồng đội hàng trước", "Front Row Allies") : L10n.T("Hàng trước", "Front Row");
+                case 10: return L10n.T("Hàng dọc", "Vertical Column");
+                case 11: return L10n.T("2 mục tiêu ít máu nhất", "Lowest HP (2 Targets)");
+                case 12:
+                    if (isAlly) return L10n.T("Toàn bộ đồng đội", "All Allies");
+                    if (party == 2) return L10n.T("Toàn bộ địch", "All Enemies");
+                    return L10n.T("Toàn bộ mục tiêu", "All Targets");
+                case 13: return L10n.T("Toàn bộ mục tiêu nam", "All Male Targets");
+                case 14: return L10n.T("Toàn bộ mục tiêu nữ", "All Female Targets");
+                case 15: return L10n.T("Bản thân", "Self");
+                case 16: return L10n.T("Đồng đội cùng hàng dọc", "Same-Column Allies");
+                case 17: return L10n.T("Đồng đội", "Allies");
+                case 18: return L10n.T("Ưu tiên hàng sau", "Back Row First");
                 default: return scope > 0 ? ("Scope #" + scope) : "";
             }
         }

@@ -203,12 +203,20 @@ namespace MagicOnlineAssetStudio
                 HeroSkillInfo u = _hero.UltimateSkill;
                 List<string> tags = new List<string>();
                 if (u.SpCost > 0) tags.Add("SP " + u.SpCost);
-                if (u.BaseValue > 0) tags.Add(string.Format("{0}% (+{1}%/lv)", u.BaseValue, u.GrowValue));
-                string sc = HeroInfoDatabase.GetScopeLabel(u.Scope);
-                if (!string.IsNullOrEmpty(sc)) tags.Add(sc);
-                if (!string.IsNullOrEmpty(u.StatusName) && u.StatusChance > 0)
+                if (u.SkillType == 2 && u.BaseValue <= 0) tags.Add(L10n.T("Hồi máu", "Heal"));
+                else if (u.SkillType == 3) tags.Add("Buff");
+                else if (u.SkillType == 4) tags.Add(L10n.T("Khống chế", "Control"));
+                if (u.BaseValue > 0 && u.SkillType != 3)
                 {
-                    tags.Add(string.Format("{0} ({1} · {2}R)", u.StatusName, FormatPermille(u.StatusChance), u.StatusRound));
+                    string pfx = (u.SkillType == 2) ? L10n.T("Hồi máu ", "Heal ") : "DMG ";
+                    tags.Add(string.Format("{0}{1}%", pfx, u.BaseValue));
+                }
+                if (u.SkillType != 3) tags.Add("Magic");
+                string sc = HeroInfoDatabase.GetScopeLabel(u.Scope, u.Party);
+                if (!string.IsNullOrEmpty(sc)) tags.Add(sc);
+                if (!string.IsNullOrEmpty(u.StatusEffect) && u.StatusChance > 0)
+                {
+                    tags.Add(HeroInfoDatabase.FormatStatusTag(u.StatusEffect, u.StatusChance, u.StatusRound));
                 }
                 y = AddSkillCard(y, w, L10n.T("ULTIMATE (NỘ)", "ULTIMATE"), u.Name, u.Description, tags,
                     UiTheme.WarnSoftBg, UiTheme.WarnSoftFg, Color.FromArgb(245, 158, 11));
@@ -219,8 +227,12 @@ namespace MagicOnlineAssetStudio
                 HeroSkillInfo t = _hero.TalentSkill;
                 List<string> tags = new List<string>();
                 if (t.Chance > 0) tags.Add(L10n.T("Tỉ lệ ", "Chance ") + FormatPermille(t.Chance));
-                if (t.BaseValue > 0) tags.Add(string.Format("{0}% (+{1}%/lv)", t.BaseValue, t.GrowValue));
-                string sc = HeroInfoDatabase.GetScopeLabel(t.Scope);
+                if (t.BaseValue > 0)
+                {
+                    tags.Add(string.Format("DMG {0}%", t.BaseValue));
+                }
+                tags.Add("Magic");
+                string sc = HeroInfoDatabase.GetScopeLabel(t.Scope, 0);
                 if (!string.IsNullOrEmpty(sc)) tags.Add(sc);
                 y = AddSkillCard(y, w, L10n.T("NỘI TẠI / TALENT", "TALENT SKILL"), t.Name, t.Description, tags,
                     UiTheme.PrimarySoftBg, UiTheme.PrimarySoftFg, UiTheme.Primary);
@@ -229,7 +241,7 @@ namespace MagicOnlineAssetStudio
             if (_hero.NormalSkill != null)
             {
                 HeroSkillInfo nm = _hero.NormalSkill;
-                y = AddSkillCard(y, w, L10n.T("ĐÁNH THƯỜNG", "NORMAL"), nm.Name, nm.Description, new List<string>(),
+                y = AddSkillCard(y, w, L10n.T("ĐÁNH THƯỜNG", "NORMAL"), nm.Name, nm.Description, new List<string> { "ATK" },
                     UiTheme.SoftBg, UiTheme.TextMuted, UiTheme.SoftBorder);
             }
 
@@ -446,7 +458,7 @@ namespace MagicOnlineAssetStudio
             };
             Label lVal = new Label
             {
-                Text = string.Format("{0:N0}  (+{1:N0})", baseVal, growVal),
+                Text = string.Format("{0:N0}  (+{1})", baseVal, HeroInfoDatabase.FormatGrowPerLv(growVal)),
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
                 Location = new Point(8, 20),
