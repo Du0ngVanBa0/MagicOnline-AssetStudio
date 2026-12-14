@@ -318,6 +318,10 @@ namespace MagicOnlineAssetStudio
                 rc = new RawChapter { Id = effChapId, Name = "Chapter " + (effChapId % 100), Map = 0, Order = 0, PlayerLevel = 0 };
             }
 
+            int effFightCount = (diff == 1 && rq.FightCount == 99) ? 10 : rq.FightCount;
+            int effExp = asNightmare ? ((rq.Exp * 13 + 5) / 10) : rq.Exp;
+            int effGold = asNightmare ? ((rq.Gold * 13 + 5) / 10) : rq.Gold;
+
             QuestStageInfo st = new QuestStageInfo
             {
                 Difficulty = diff,
@@ -330,10 +334,10 @@ namespace MagicOnlineAssetStudio
                 QuestId = effQuestId,
                 StageNum = effQuestId % 100,
                 StageName = (rq.Name ?? "").Trim(),
-                FightCount = rq.FightCount,
+                FightCount = effFightCount,
                 Stamina = rq.Power,
-                Exp = rq.Exp,
-                Gold = rq.Gold,
+                Exp = effExp,
+                Gold = effGold,
                 MonsterLevel = rq.MonsterLevel
             };
 

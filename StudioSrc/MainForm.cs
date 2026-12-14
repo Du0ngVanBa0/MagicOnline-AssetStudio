@@ -3065,9 +3065,9 @@ namespace MagicOnlineAssetStudio
             ReplaceComboItemsPreservingIndex(_cmbStar, new object[] { en ? "All" : "Tất cả", "8★", "7★", "6★", "5★", "4★", "3★", "2★", "1★" });
 
             if (_chkOnlyEdited != null) _chkOnlyEdited.Text = en ? "Show modified only (differs from stock)" : "Chỉ hiện mục đã sửa (khác bản gốc)";
-            if (_radBigFace != null) _radBigFace.Text = en ? "Full Body (bigFace)" : "Toàn Thân (bigFace)";
-            if (_radFace != null) _radFace.Text = en ? "Square Avatar (face)" : "Avatar Ô Vuông (face)";
-            if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar from Full Body" : "Cắt Avatar từ Toàn Thân";
+            if (_radBigFace != null) _radBigFace.Text = en ? "Full Body" : "Toàn Thân";
+            if (_radFace != null) _radFace.Text = en ? "Avatar" : "Avatar Vuông";
+            if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar" : "Cắt Avatar";
             if (_btnPickImg != null) _btnPickImg.Text = en ? "Choose Image..." : "Chọn ảnh từ máy...";
             if (_btnFit != null) _btnFit.Text = en ? "Fit" : "Vừa khung";
             if (_btnFill != null) _btnFill.Text = en ? "Fill" : "Lấp đầy";

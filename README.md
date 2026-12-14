@@ -1,21 +1,66 @@
-﻿# MagicOnline Asset Studio
+﻿<div align="center">
 
-> ✦ **from Du0ngVanBa0 with love ♥** ✦
+# MagicOnline Asset Studio
 
-Công cụ Windows (.NET WinForms) giúp cộng đồng người chơi **MagicOnline** tùy biến tài nguyên hiển thị thuần phía client (100% Asset-Only, không can thiệp dữ liệu server):
+**Bộ công cụ tùy biến hình ảnh, khung sao, trang bị, nhạc nền & tra cứu rớt ải cho MagicOnline**  
+**All-in-one visual skin editor, audio customizer, APK exporter & stage drop lookup for MagicOnline**
 
-- **Tài Nguyên Ảnh (3.800+ mục):** Skin tướng (Toàn thân 540×750 & Avatar ô vuông 100×100), khung sao 1★–8★, trang bị, đạo cụ, hình nền, nút & giao diện UI.
-- **Chỉnh sửa & Cắt 4 cạnh mượt mà:** Kéo/zoom 1:1 trực quan, vạch vàng cắt tràn đáy thẻ (y = 647), tự động xóa nền đen ngoài.
-- **Live Preview 1:1:** Xem trước ghép chuẩn theo đúng thứ tự lớp hiển thị thật trong game.
-- **Nhạc Nền & Âm Thanh:** 4 chế độ phát nhạc nền (Mặc định / 1 bài lặp xuyên suốt cả khi vào trận / Playlist Tuần Tự / Playlist Shuffle), chỉnh âm lượng nền, thay từng hiệu ứng SFX, tích hợp FFmpeg cân bằng âm lượng & cắt đoạn MP3.
-- **1-Click Build & Sign APK:** Đóng gói & ký APK hoàn chỉnh ngay trong ứng dụng.
-- **Auto-Update an toàn:** Tự động kiểm tra bản mới từ GitHub Releases và cập nhật **chỉ file chương trình**, giữ nguyên 100% skin, nhạc nền và dữ liệu người dùng.
+[![Download Latest](https://img.shields.io/badge/⬇️_Tải_Bản_Mới_Nhất-v0.12.2-2563eb?style=for-the-badge)](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)
+[![MagicDB Web](https://img.shields.io/badge/🌐_Web_Tra_Cứu_Ải-MagicDB-c084fc?style=for-the-badge)](https://du0ngvanba0.github.io/MagicDB/)
 
-## Tải về
-Tải bản mới nhất tại mục **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)** và đặt MagicOnline-AssetStudio.exe vào thư mục MagicOnline-SkinKit.
-
-## Tự biên dịch từ mã nguồn
-Không cần cài Visual Studio — chạy trực tiếp StudioSrc\BUILD_STUDIO.bat (dùng .NET Framework 4.x csc.exe có sẵn trên Windows).
+</div>
 
 ---
-Made with ♥ by **[Du0ngVanBa0](https://github.com/Du0ngVanBa0)**
+
+## 📸 Xem Trước Giao Diện · Screenshots
+
+### 1. Chỉnh Sửa Ảnh Tướng, Khung Sao & Xem Trước 1:1 · Asset Editor & Live Preview
+![Asset Editor](docs/screenshots/studio-assets.png)
+
+### 2. Tra Cứu Rớt Ải Tích Hợp Sẵn · Built-in Stage Drop Lookup
+![Stage Drop Lookup](docs/screenshots/studio-lookup.png)
+
+### 3. Studio Nhạc Nền & Âm Thanh · BGM Playlist & Audio Studio
+![Audio Studio](docs/screenshots/studio-audio.png)
+
+---
+
+## 🇻🇳 Tiếng Việt
+
+### ✨ Tính năng nổi bật
+- **Tùy biến hình ảnh toàn diện (3.800+ mục):** Thay đổi ảnh tướng (Toàn thân & Avatar đội hình), khung sao `1★–8★`, trang bị, đạo cụ, hình nền và các thành phần giao diện game.
+- **Xem trước trực tiếp 1:1:** Hiển thị đúng bố cục thẻ tướng và avatar đội hình như trong game ngay khi bạn kéo, phóng to/thu nhỏ hoặc cắt ảnh.
+- **Chỉnh ảnh nhanh gọn:** Hỗ trợ cắt 4 cạnh mượt mà, cắt phần tràn đáy thẻ, tự cắt Avatar từ ảnh toàn thân và xóa nền đen trong 1 bấm.
+- **Nhạc nền & Âm thanh:** Hỗ trợ lặp 1 bài nhạc nền xuyên suốt cả khi vào trận, tạo playlist phát tuần tự hoặc xáo trộn ngẫu nhiên, kích âm lượng và thay từng âm thanh hiệu ứng.
+- **Tra Cứu Rớt Ải tích hợp sẵn:** Tìm nhanh mọi mảnh tướng, tướng nguyên con, trang bị và nguyên liệu trên toàn bộ **2.358 ải** (`Normal`, `Hard / Elite`, `Nightmare SSS`), xem đầy đủ chi tiết từng ải và sao chép danh sách gửi bạn bè.
+- **Hỗ trợ song ngữ (`VI ⇄ EN`):** Chuyển đổi trực tiếp giữa Tiếng Việt và English ngay trên thanh tiêu đề.
+- **Đóng gói APK 1 bấm & Cập nhật an toàn:** Tự đóng gói, ký APK sẵn sàng cài đặt và tự kiểm tra/cập nhật phiên bản mới mà vẫn giữ nguyên 100% skin & nhạc bạn đã tạo.
+
+### 📦 Hướng dẫn sử dụng
+1. Tải bản mới nhất tại trang **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
+2. Đặt `MagicOnline-AssetStudio.exe` vào thư mục `MagicOnline-SkinKit` và mở lên sử dụng.
+3. Chỉnh sửa ảnh/nhạc theo ý muốn → bấm **Xuất APK (Build + Sign)** ở góc trên bên phải.
+
+---
+
+## 🇬🇧 English
+
+### ✨ Key Features
+- **Full Visual Customization (3,800+ assets):** Customize hero illustrations (Full Body & Squad Avatars), `1★–8★` frames, equipment, props, backgrounds, and UI graphics.
+- **1:1 Live In-Game Preview:** Preview exact in-game card & squad avatar layering in real time while panning, zooming, or cropping.
+- **Fast Built-in Image Editor:** Smooth 4-edge cropping, bottom card-plaque clipping, one-click Avatar cropping from full-body art, and black background removal.
+- **BGM & Sound Effects Studio:** Loop a single track seamlessly through battles, build sequential or shuffled playlists, boost volume, and replace individual sound effects.
+- **Built-in Stage Drop Lookup:** Search hero fragments, hero cards, equipment, and materials across all **2,358 campaign stages** (`Normal`, `Hard / Elite`, `Nightmare SSS`) with full stage breakdowns and one-click copy.
+- **Bilingual UI (`EN ⇄ VI`):** Switch between English and Vietnamese instantly from the header bar.
+- **One-Click APK Export & Safe Updates:** Build and sign an install-ready APK inside the app, and upgrade safely without losing any of your custom skins or audio.
+
+### 📦 Getting Started
+1. Download the latest release from **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
+2. Place `MagicOnline-AssetStudio.exe` inside your `MagicOnline-SkinKit` folder and launch it.
+3. Customize your visuals/audio and click **Export APK (Build + Sign)** in the top-right corner.
+
+---
+
+<div align="center">
+  <sub>from <b>Du0ngVanBa0</b> with love ♥ · <a href="https://github.com/Du0ngVanBa0">github.com/Du0ngVanBa0</a></sub>
+</div>
