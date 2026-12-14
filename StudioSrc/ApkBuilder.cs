@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
 using System.Text;
 
 namespace MagicOnlineAssetStudio
@@ -141,14 +143,22 @@ namespace MagicOnlineAssetStudio
             string unsignedApk = Path.Combine(workTemp, "MagicOnline-build.apk");
             string finalApk = Path.Combine(outputDir, string.Format("MagicOnline-CustomSkin-Signed_{0}.apk", stamp));
 
+            string javaExe = FindJavaExe(kitDir);
+            if (string.IsNullOrEmpty(javaExe))
+            {
+                throw new InvalidOperationException(L10n.T(
+                    "Không tìm thấy Java trên máy tính này. Hãy cài Java 17+ (https://adoptium.net) hoặc chọn tự động tải Java Portable khi bấm Xuất APK.",
+                    "Java was not found on this PC. Please install Java 17+ (https://adoptium.net) or choose automatic portable Java download when exporting APK."));
+            }
+
             try
             {
-                log("[2/4] Dang dong goi APK bang apktool.jar...");
-                RunProcess("java", string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
+                log("[2/4] Dang dong goi APK bang apktool.jar... (" + javaExe + ")");
+                RunProcess(javaExe, string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
                 if (!File.Exists(unsignedApk)) throw new Exception("apktool build that bai!");
 
                 log("[3/4] Dang ky & can chinh APK bang uber-apk-signer.jar...");
-                RunProcess("java", string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, workTemp), kitDir, log);
+                RunProcess(javaExe, string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, workTemp), kitDir, log);
 
                 string[] signedFiles = Directory.GetFiles(workTemp, "*-aligned-debugSigned.apk");
                 if (signedFiles.Length == 0) signedFiles = Directory.GetFiles(workTemp, "*-debugSigned.apk");
@@ -335,6 +345,187 @@ end", tracksLua.ToString(), modeStr, volFloat);
                 }
                 File.WriteAllText(ymlPath, txt, new UTF8Encoding(false));
             }
+        }
+
+        public static string FindJavaExe(string kitDir)
+        {
+            // 1. Portable bundled JRE inside tools\jre
+            if (!string.IsNullOrEmpty(kitDir))
+            {
+                string portable = Path.Combine(kitDir, "tools", "jre", "bin", "java.exe");
+                if (File.Exists(portable)) return portable;
+
+                string jreRoot = Path.Combine(kitDir, "tools", "jre");
+                if (Directory.Exists(jreRoot))
+                {
+                    try
+                    {
+                        string[] subs = Directory.GetDirectories(jreRoot);
+                        for (int i = 0; i < subs.Length; i++)
+                        {
+                            string cand = Path.Combine(subs[i], "bin", "java.exe");
+                            if (File.Exists(cand)) return cand;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 2. JAVA_HOME
+            try
+            {
+                string jh = Environment.GetEnvironmentVariable("JAVA_HOME");
+                if (!string.IsNullOrEmpty(jh))
+                {
+                    string cand = Path.Combine(jh.Trim('"', ' '), "bin", "java.exe");
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+            catch { }
+
+            // 3. PATH directories
+            try
+            {
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                string[] dirs = pathEnv.Split(';');
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string d = dirs[i].Trim('"', ' ');
+                    if (string.IsNullOrEmpty(d)) continue;
+                    string cand = Path.Combine(d, "java.exe");
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+            catch { }
+
+            // 4. Common Windows JDK/JRE locations
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+            string[] directCands = new string[]
+            {
+                Path.Combine(pf, "Android", "Android Studio", "jbr", "bin", "java.exe"),
+                Path.Combine(pf, "Android", "Android Studio", "jre", "bin", "java.exe")
+            };
+            for (int i = 0; i < directCands.Length; i++)
+            {
+                if (File.Exists(directCands[i])) return directCands[i];
+            }
+
+            string[] parentRoots = new string[]
+            {
+                Path.Combine(pf, "Eclipse Adoptium"),
+                Path.Combine(pf, "Java"),
+                Path.Combine(pf, "Microsoft"),
+                Path.Combine(pf, "Amazon Corretto"),
+                Path.Combine(pf, "Zulu"),
+                Path.Combine(pf, "BellSoft"),
+                Path.Combine(pf86, "Java"),
+                Path.Combine(localApp, "Programs", "Eclipse Adoptium"),
+                Path.Combine(localApp, "Programs", "Microsoft")
+            };
+
+            for (int r = 0; r < parentRoots.Length; r++)
+            {
+                string root = parentRoots[r];
+                if (!Directory.Exists(root)) continue;
+                try
+                {
+                    string[] subs = Directory.GetDirectories(root);
+                    Array.Sort(subs);
+                    Array.Reverse(subs); // prefer newest version first
+                    for (int i = 0; i < subs.Length; i++)
+                    {
+                        string cand = Path.Combine(subs[i], "bin", "java.exe");
+                        if (File.Exists(cand)) return cand;
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        public static string DownloadPortableJre(string kitDir, Action<string> log)
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls;
+            }
+            catch { }
+
+            string jreUrl = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse?project=jdk";
+            string tmpZip = Path.Combine(Path.GetTempPath(), "magiconline_temurin_jre17.zip");
+            string jreDir = Path.Combine(kitDir, "tools", "jre");
+
+            if (log != null) log("[Java] Dang tai Java 17 Portable (Eclipse Temurin ~45 MB)...");
+
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(jreUrl);
+            req.Method = "GET";
+            req.UserAgent = "MagicOnline-AssetStudio/" + UpdateManager.CurrentVersion;
+            req.AllowAutoRedirect = true;
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = 60000;
+
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (Stream rs = resp.GetResponseStream())
+            using (FileStream fs = File.Create(tmpZip))
+            {
+                long total = resp.ContentLength;
+                byte[] buf = new byte[32768];
+                long got = 0;
+                int n;
+                int lastStep = -1;
+                while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                {
+                    fs.Write(buf, 0, n);
+                    got += n;
+                    int step = (int)(got / (5 * 1024 * 1024));
+                    if (step != lastStep)
+                    {
+                        lastStep = step;
+                        if (total > 0 && log != null)
+                            log(string.Format("[Java] Dang tai... {0:0.0} MB / {1:0.0} MB", got / 1048576.0, total / 1048576.0));
+                        else if (log != null)
+                            log(string.Format("[Java] Dang tai... {0:0.0} MB", got / 1048576.0));
+                    }
+                }
+            }
+
+            if (log != null) log("[Java] Dang giai nen vao tools\\jre...");
+            if (Directory.Exists(jreDir))
+            {
+                try { Directory.Delete(jreDir, true); } catch { }
+            }
+            Directory.CreateDirectory(jreDir);
+
+            using (ZipArchive za = ZipFile.OpenRead(tmpZip))
+            {
+                for (int i = 0; i < za.Entries.Count; i++)
+                {
+                    ZipArchiveEntry ent = za.Entries[i];
+                    if (string.IsNullOrEmpty(ent.Name)) continue;
+                    string norm = ent.FullName.Replace('\\', '/').TrimStart('/');
+                    int slash = norm.IndexOf('/');
+                    if (slash > 0) norm = norm.Substring(slash + 1); // strip top jdk-17... folder
+                    if (string.IsNullOrEmpty(norm) || norm.Contains("..")) continue;
+
+                    string dst = Path.Combine(jreDir, norm.Replace('/', Path.DirectorySeparatorChar));
+                    string parent = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
+                    ent.ExtractToFile(dst, true);
+                }
+            }
+
+            TryDelete(tmpZip);
+
+            string javaExe = FindJavaExe(kitDir);
+            if (string.IsNullOrEmpty(javaExe))
+                throw new Exception("Giai nen Java Portable that bai (khong tim thay tools\\jre\\bin\\java.exe).");
+
+            if (log != null) log("[Java] Cai dat Java 17 Portable thanh cong!");
+            return javaExe;
         }
 
         public static string FindAdb()

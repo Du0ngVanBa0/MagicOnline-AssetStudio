@@ -25,7 +25,7 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.4";
+        public const string CurrentVersion = "0.12.5";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
 
         static UpdateManager()
@@ -353,6 +353,7 @@ namespace MagicOnlineAssetStudio
                             low.StartsWith("output/") ||
                             low.StartsWith("tools/orig_backup/") ||
                             low.StartsWith("tools/playlist_cache/") ||
+                            low.StartsWith("tools/jre/") ||
                             low.EndsWith(".apk"))
                         {
                             continue;

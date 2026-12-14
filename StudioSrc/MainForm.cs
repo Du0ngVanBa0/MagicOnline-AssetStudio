@@ -1953,7 +1953,8 @@ namespace MagicOnlineAssetStudio
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
                 AutoSize = true,
-                Location = new Point(2, 8)
+                Location = new Point(2, 8),
+                UseMnemonic = false
             };
             ModernButton btnClear = new ModernButton
             {
@@ -3284,6 +3285,20 @@ namespace MagicOnlineAssetStudio
         private void BtnBuildApk_Click(object sender, EventArgs e)
         {
             if (_isBuilding) return;
+
+            bool needDownloadJre = string.IsNullOrEmpty(ApkBuilder.FindJavaExe(_kitDir));
+            if (needDownloadJre)
+            {
+                DialogResult dr = MessageBox.Show(
+                    L10n.T(
+                        "Máy tính này chưa cài Java (cần thiết để đóng gói & ký file APK).\n\nBạn có muốn tự động tải Java 17 Portable (~45 MB) vào thư mục tools\\jre và tiếp tục Xuất APK ngay không?",
+                        "Java was not found on this PC (required to build & sign APKs).\n\nDo you want to automatically download portable Java 17 (~45 MB) into tools\\jre and continue exporting the APK now?"),
+                    L10n.T("Chưa có Java", "Java Required"),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
+
             BgmPlaybackMode mode = GetSelectedBgmMode();
             List<PlaylistTrack> plCopy = new List<PlaylistTrack>(_playlist);
             int volPct = _trkGameBgmVol.Value;
@@ -3298,6 +3313,10 @@ namespace MagicOnlineAssetStudio
             {
                 try
                 {
+                    if (needDownloadJre)
+                    {
+                        ApkBuilder.DownloadPortableJre(_kitDir, AppendLog);
+                    }
                     string outApk = ApkBuilder.BuildAndSignApk(_catalog, mode, plCopy, volPct, AppendLog);
                     BeginInvoke(new Action(delegate
                     {
