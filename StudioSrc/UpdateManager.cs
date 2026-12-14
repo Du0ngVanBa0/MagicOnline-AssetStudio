@@ -191,8 +191,8 @@ namespace MagicOnlineAssetStudio
                         info.LatestVersion = tag.TrimStart('v', 'V');
                         info.ReleaseTitle = "Release " + tag;
                         info.ReleasePageUrl = loc;
-                        info.DownloadUrl = string.Format("https://github.com/{0}/releases/download/{1}/MagicOnline-AssetStudio.exe", repo, tag);
-                        info.DownloadKind = "exe";
+                        info.DownloadUrl = string.Format("https://github.com/{0}/releases/download/{1}/MagicOnline-SkinKit-{1}.zip", repo, tag);
+                        info.DownloadKind = "zip";
                         FinalizeStatus(info);
                         return true;
                     }
@@ -365,6 +365,7 @@ namespace MagicOnlineAssetStudio
                         }
                         else if (low.StartsWith("studiosrc/") ||
                                  low.Equals("huong_dan.txt") ||
+                                 low.Equals("danh_sach_tuong.txt") ||
                                  low.Equals("build_and_sign.bat") ||
                                  low.Equals("tools/asset_catalog.tsv"))
                         {

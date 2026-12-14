@@ -128,30 +128,41 @@ namespace MagicOnlineAssetStudio
             // Ensure all audio hashes are listed under doNotCompress in apktool.yml
             UpdateApktoolYmlNoCompress(ymlPath, extraNoCompress);
 
-            // 3. Build APK with apktool
+            // 3. Build APK in isolated temp folder so output\ never contains unsigned APKs
             if (!Directory.Exists(outputDir)) Directory.CreateDirectory(outputDir);
-            string unsignedApk = Path.Combine(outputDir, "MagicOnline-Custom-unsigned.apk");
-            string signedTemp = Path.Combine(outputDir, "MagicOnline-Custom-aligned-debugSigned.apk");
-            string finalApk = Path.Combine(kitDir, "MagicOnline-CustomAsset-Signed.apk");
+            // Clean up any legacy unsigned/idsig temp files in output\
+            TryDelete(Path.Combine(outputDir, "MagicOnline-Custom-unsigned.apk"));
+            TryDelete(Path.Combine(outputDir, "MagicOnline-Custom-aligned-debugSigned.apk"));
+            TryDelete(Path.Combine(outputDir, "MagicOnline-Custom-aligned-debugSigned.apk.idsig"));
 
-            TryDelete(unsignedApk);
-            TryDelete(signedTemp);
-            TryDelete(signedTemp + ".idsig");
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string workTemp = Path.Combine(Path.GetTempPath(), "MagicOnline_Build_" + stamp);
+            Directory.CreateDirectory(workTemp);
+            string unsignedApk = Path.Combine(workTemp, "MagicOnline-build.apk");
+            string finalApk = Path.Combine(outputDir, string.Format("MagicOnline-CustomSkin-Signed_{0}.apk", stamp));
 
-            log("[2/4] Dang dong goi APK bang apktool.jar...");
-            RunProcess("java", string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
-            if (!File.Exists(unsignedApk)) throw new Exception("apktool build that bai!");
+            try
+            {
+                log("[2/4] Dang dong goi APK bang apktool.jar...");
+                RunProcess("java", string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
+                if (!File.Exists(unsignedApk)) throw new Exception("apktool build that bai!");
 
-            log("[3/4] Dang ky & can chinh APK bang uber-apk-signer.jar...");
-            RunProcess("java", string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, outputDir), kitDir, log);
-            if (!File.Exists(signedTemp)) throw new Exception("uber-apk-signer ky that bai!");
+                log("[3/4] Dang ky & can chinh APK bang uber-apk-signer.jar...");
+                RunProcess("java", string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, workTemp), kitDir, log);
 
-            if (File.Exists(finalApk)) File.Delete(finalApk);
-            File.Move(signedTemp, finalApk);
-            TryDelete(unsignedApk);
-            TryDelete(signedTemp + ".idsig");
+                string[] signedFiles = Directory.GetFiles(workTemp, "*-aligned-debugSigned.apk");
+                if (signedFiles.Length == 0) signedFiles = Directory.GetFiles(workTemp, "*-debugSigned.apk");
+                if (signedFiles.Length == 0) throw new Exception("uber-apk-signer ky that bai!");
 
-            log("[4/4] HOAN TAT! File APK: " + finalApk);
+                if (File.Exists(finalApk)) File.Delete(finalApk);
+                File.Move(signedFiles[0], finalApk);
+            }
+            finally
+            {
+                try { if (Directory.Exists(workTemp)) Directory.Delete(workTemp, true); } catch { }
+            }
+
+            log("[4/4] HOAN TAT! File APK da ky: " + finalApk);
             return finalApk;
         }
 
