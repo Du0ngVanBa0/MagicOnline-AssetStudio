@@ -29,7 +29,7 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.8";
+        public const string CurrentVersion = "0.12.9";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
 
         // Read-only game XML data tables safe to refresh on auto-update (never user skins)

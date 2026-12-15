@@ -5,7 +5,7 @@
 **Bộ công cụ tùy biến hình ảnh, khung sao, trang bị, nhạc nền & tra cứu rớt ải cho MagicOnline**  
 **All-in-one visual skin editor, audio customizer, APK exporter & stage drop lookup for MagicOnline**
 
-[![Download Latest](https://img.shields.io/badge/⬇️_Tải_Bản_Mới_Nhất-v0.12.8-2563eb?style=for-the-badge)](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)
+[![Download Latest](https://img.shields.io/badge/⬇️_Tải_Bản_Mới_Nhất-v0.12.9-2563eb?style=for-the-badge)](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)
 [![MagicDB Web](https://img.shields.io/badge/🌐_Web_Tra_Cứu_Ải-MagicDB-c084fc?style=for-the-badge)](https://du0ngvanba0.github.io/MagicDB/)
 
 </div>
@@ -42,7 +42,7 @@
 
 ### 📦 Hướng dẫn sử dụng
 1. Tải bản mới nhất tại trang **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
-2. Tải gói **`MagicOnline-SkinKit-v0.12.8.zip`** (đã bao gồm đầy đủ `MagicOnline-AssetStudio.exe`, bộ tài nguyên gốc `apk_decompiled` và `tools`), giải nén rồi mở **`MagicOnline-AssetStudio.exe`** *(dùng ngay không cần cài đặt thêm, chỉ cần có Java khi Xuất APK)*.
+2. Tải gói **`MagicOnline-SkinKit-v0.12.9.zip`** (đã bao gồm đầy đủ `MagicOnline-AssetStudio.exe`, bộ tài nguyên gốc `apk_decompiled` và `tools`), giải nén rồi mở **`MagicOnline-AssetStudio.exe`** *(dùng ngay không cần cài đặt thêm, chỉ cần có Java khi Xuất APK)*.
 3. Chỉnh sửa ảnh/nhạc theo ý muốn → bấm **Xuất APK (Build + Sign)** ở góc trên bên phải.
 
 ---
@@ -61,7 +61,7 @@
 
 ### 📦 Getting Started
 1. Download the latest release from **[Releases](https://github.com/Du0ngVanBa0/MagicOnline-AssetStudio/releases/latest)**.
-2. Download **`MagicOnline-SkinKit-v0.12.8.zip`** (includes `MagicOnline-AssetStudio.exe`, clean original `apk_decompiled` assets, and `tools`), extract it, and launch **`MagicOnline-AssetStudio.exe`** *(ready to run immediately; Java is only needed when exporting APKs)*.
+2. Download **`MagicOnline-SkinKit-v0.12.9.zip`** (includes `MagicOnline-AssetStudio.exe`, clean original `apk_decompiled` assets, and `tools`), extract it, and launch **`MagicOnline-AssetStudio.exe`** *(ready to run immediately; Java is only needed when exporting APKs)*.
 3. Customize your visuals/audio and click **Export APK (Build + Sign)** in the top-right corner.
 
 ---

@@ -427,6 +427,7 @@ namespace MagicOnlineAssetStudio
                             }
                             else
                             {
+                                List<string> seenLow = new List<string>();
                                 for (int k = 1; k <= 5; k++)
                                 {
                                     int pRole = GetInt(rd, "roleId" + k);
@@ -434,6 +435,33 @@ namespace MagicOnlineAssetStudio
                                     string pn;
                                     if (!roleNames.TryGetValue(pRole, out pn)) pn = "Hero #" + pRole;
                                     ri.PartnerNames.Add(pn);
+                                    seenLow.Add(pn.ToLowerInvariant());
+                                }
+                                string rawPNames = CleanStr(GetStr(rd, "partnerNames"));
+                                if (!string.IsNullOrEmpty(rawPNames))
+                                {
+                                    string[] toks = rawPNames.Split(',');
+                                    for (int ti = 0; ti < toks.Length; ti++)
+                                    {
+                                        string pn = toks[ti].Trim();
+                                        if (string.IsNullOrEmpty(pn)) continue;
+                                        string pl = pn.ToLowerInvariant();
+                                        bool dup = false;
+                                        for (int si = 0; si < seenLow.Count; si++)
+                                        {
+                                            string sn = seenLow[si];
+                                            if (pl == sn || pl.StartsWith(sn + " ") || sn.StartsWith(pl + " "))
+                                            {
+                                                dup = true;
+                                                break;
+                                            }
+                                        }
+                                        if (!dup)
+                                        {
+                                            ri.PartnerNames.Add(pn);
+                                            seenLow.Add(pl);
+                                        }
+                                    }
                                 }
                             }
                             h.Relations.Add(ri);
