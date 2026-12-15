@@ -53,6 +53,8 @@ namespace MagicOnlineAssetStudio
         private RadioButton _radBigFace;
         private RadioButton _radFace;
         private ModernButton _btnCropFromBigFace;
+        private Label _lblSkinRefHint;
+        private ModernButton _btnOpenSkinGallery;
         private Label _lblZoomPct;
         private ModernButton _btnGridToggle;
 
@@ -954,6 +956,51 @@ namespace MagicOnlineAssetStudio
             };
 
             pnlCenterInner.Controls.Add(_editor);
+
+            // Eye-catching Mod Skin Reference Callout Strip right above the editor canvas
+            Panel pnlSkinRefStrip = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 38,
+                BackColor = UiTheme.PrimarySoftBg,
+                Padding = new Padding(10, 4, 10, 4)
+            };
+            pnlSkinRefStrip.Paint += delegate(object s, PaintEventArgs e)
+            {
+                using (Pen p = new Pen(Color.FromArgb(191, 219, 254), 1f))
+                {
+                    e.Graphics.DrawLine(p, 0, pnlSkinRefStrip.Height - 1, pnlSkinRefStrip.Width, pnlSkinRefStrip.Height - 1);
+                }
+            };
+            _lblSkinRefHint = new Label
+            {
+                Text = "✦ Kho Ảnh Tham Khảo Mod: 223 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!",
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = UiTheme.PrimarySoftFg,
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Location = new Point(10, 4),
+                Size = new Size(420, 30)
+            };
+            _btnOpenSkinGallery = new ModernButton
+            {
+                Text = "Kho Ảnh Mod",
+                Kind = ModernButtonKind.Primary,
+                Glyph = GlyphKind.Image,
+                CornerRadius = 8,
+                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
+                Size = new Size(134, 28),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(pnlSkinRefStrip.Width - 144, 5)
+            };
+            _btnOpenSkinGallery.Click += BtnOpenSkinGallery_Click;
+            pnlSkinRefStrip.Resize += delegate
+            {
+                _lblSkinRefHint.Width = Math.Max(120, pnlSkinRefStrip.ClientSize.Width - _btnOpenSkinGallery.Width - 28);
+            };
+            pnlSkinRefStrip.Controls.AddRange(new Control[] { _lblSkinRefHint, _btnOpenSkinGallery });
+
+            pnlCenterInner.Controls.Add(pnlSkinRefStrip);
             pnlCenterInner.Controls.Add(pnlTopTools);
             pnlCenterInner.Controls.Add(pnlTools);
             cardCenter.Controls.Add(pnlCenterInner);
@@ -2761,6 +2808,20 @@ namespace MagicOnlineAssetStudio
             }
         }
 
+        private void BtnOpenSkinGallery_Click(object sender, EventArgs e)
+        {
+            string heroHint = (_selectedItem != null && _selectedItem.Category == "NhanVat")
+                ? _selectedItem.Name
+                : "";
+            using (SkinGalleryDialog dlg = new SkinGalleryDialog(_kitDir, heroHint, Icon))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedImagePath))
+                {
+                    LoadImageFromDiskIntoEditor(dlg.SelectedImagePath);
+                }
+            }
+        }
+
         private void BtnPickImg_Click(object sender, EventArgs e)
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
@@ -3208,6 +3269,10 @@ namespace MagicOnlineAssetStudio
             if (_radBigFace != null) _radBigFace.Text = en ? "Full Body" : "Toàn Thân";
             if (_radFace != null) _radFace.Text = en ? "Avatar" : "Avatar Vuông";
             if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar" : "Cắt Avatar";
+            if (_lblSkinRefHint != null) _lblSkinRefHint.Text = en
+                ? "✦ Mod Skin Reference Gallery: 223 unique hero skins ready to preview & apply!"
+                : "✦ Kho Ảnh Tham Khảo Mod: 223 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!";
+            if (_btnOpenSkinGallery != null) _btnOpenSkinGallery.Text = en ? "Skin Gallery" : "Kho Ảnh Mod";
             if (_btnPickImg != null) _btnPickImg.Text = en ? "Choose Image..." : "Chọn ảnh từ máy...";
             if (_btnFit != null) _btnFit.Text = en ? "Fit" : "Vừa khung";
             if (_btnFill != null) _btnFill.Text = en ? "Fill" : "Lấp đầy";

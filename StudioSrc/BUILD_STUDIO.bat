@@ -22,6 +22,7 @@ echo Dang bien dich MagicOnline-AssetStudio.exe ...
     "StudioSrc\DropLookupData.cs" ^
     "StudioSrc\HeroInfoData.cs" ^
     "StudioSrc\HeroInfoView.cs" ^
+    "StudioSrc\SkinGalleryDialog.cs" ^
     "StudioSrc\ModernControls.cs" ^
     "StudioSrc\ImageEditorControl.cs" ^
     "StudioSrc\AudioHelper.cs" ^
