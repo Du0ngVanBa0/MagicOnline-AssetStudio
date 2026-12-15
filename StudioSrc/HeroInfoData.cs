@@ -151,10 +151,11 @@ namespace MagicOnlineAssetStudio
             }
         }
 
-        public string FormatPlainText()
+        public string FormatPlainText(int evolvePlus = 0)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendFormat("{0} ({1}★ | {2} | {3})", Name, Star, string.IsNullOrEmpty(Quality) ? "-" : Quality, CareerLabel);
+            string plusTag = evolvePlus > 0 ? (" +" + evolvePlus) : "";
+            sb.AppendFormat("{0} ({1}★{2} | {3} | {4})", Name, Star, plusTag, string.IsNullOrEmpty(Quality) ? "-" : Quality, CareerLabel);
             sb.AppendLine();
             sb.AppendFormat("ID: {0} | RoleID: {1} | {2}: {3}★-{4}★",
                 CharId, RoleId, L10n.T("Phẩm sao", "Star Range"), BottomStar, TopStar);
@@ -168,10 +169,10 @@ namespace MagicOnlineAssetStudio
             sb.AppendLine();
             sb.AppendLine(L10n.T("=== CHỈ SỐ CƠ BẢN (TĂNG TRƯỞNG) ===", "=== BASE STATS (GROWTH) ==="));
             sb.AppendFormat("HP: {0:N0} (+{1}) | ATK: {2:N0} (+{3}) | DEF: {4:N0} (+{5}) | Magic: {6:N0} (+{7})",
-                HpBase, HeroInfoDatabase.FormatGrowPerLv(HpGrow),
-                AttBase, HeroInfoDatabase.FormatGrowPerLv(AttGrow),
-                DefBase, HeroInfoDatabase.FormatGrowPerLv(DefGrow),
-                MpBase, HeroInfoDatabase.FormatGrowPerLv(MpGrow));
+                HpBase, HeroInfoDatabase.FormatGrowPerLv(HpGrow, evolvePlus),
+                AttBase, HeroInfoDatabase.FormatGrowPerLv(AttGrow, evolvePlus),
+                DefBase, HeroInfoDatabase.FormatGrowPerLv(DefGrow, evolvePlus),
+                MpBase, HeroInfoDatabase.FormatGrowPerLv(MpGrow, evolvePlus));
             sb.AppendLine();
 
             List<string> sec = new List<string>();
@@ -511,10 +512,14 @@ namespace MagicOnlineAssetStudio
             };
         }
 
-        public static string FormatGrowPerLv(int rawGrow)
+        public static string FormatGrowPerLv(int rawGrow, int evolvePlus = 0)
         {
-            if (rawGrow % 10 == 0) return (rawGrow / 10).ToString("N0") + "/lv";
-            return (rawGrow / 10.0).ToString("N1", System.Globalization.CultureInfo.InvariantCulture) + "/lv";
+            int clamped = Math.Max(0, Math.Min(4, evolvePlus));
+            int scaled = rawGrow * (6 + clamped);
+            if (scaled % 100 == 0) return (scaled / 100).ToString("N0") + "/lv";
+            double val = scaled / 100.0;
+            if (scaled % 10 == 0) return val.ToString("N1", System.Globalization.CultureInfo.InvariantCulture) + "/lv";
+            return val.ToString("N2", System.Globalization.CultureInfo.InvariantCulture) + "/lv";
         }
 
         public static string FormatStatusTag(string effect, int chance, int round)

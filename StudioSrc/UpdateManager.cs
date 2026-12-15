@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
 
 namespace MagicOnlineAssetStudio
 {
@@ -25,8 +29,25 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.6";
+        public const string CurrentVersion = "0.12.7";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
+
+        // Read-only game XML data tables safe to refresh on auto-update (never user skins)
+        private static readonly HashSet<string> SafeXmlAssetHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "57f93f1f14559cd6d2d3af6637f68920", // XmlCharacter
+            "a91459e1d0251542b2d0453bdce098ce", // XmlRole
+            "c4f0d3d59288ed866274f22f16067bcc", // XmlUltimateSkill
+            "2c4bfc3f9ef78ecc17d97556c0e7ee7f", // XmlTalentSkill
+            "dfbf16e8d4f739828ec951325226ddbd", // XmlAwakenSkill
+            "1b3f5585f152fb727854937366f4ed6f", // XmlRelation
+            "d75f3e5e90ac42027d9d6fb2f0c2a018", // XmlEquipment
+            "5f8c74c8e06c70bcdc8eb244bb5329e2", // XmlStatus
+            "2577d80d65e5c1bd226d96865fbfe562", // XmlChapter
+            "6d39debb596318975a22f16a89f497a1", // XmlProp
+            "cc47a738c0f26150700b6a14a227d9f8", // XmlQuest
+            "769bcd1664174be385119f7463bb0d68"  // XmlBox
+        };
 
         static UpdateManager()
         {
@@ -194,7 +215,7 @@ namespace MagicOnlineAssetStudio
                         info.LatestVersion = tag.TrimStart('v', 'V');
                         info.ReleaseTitle = "Release " + tag;
                         info.ReleasePageUrl = loc;
-                        info.DownloadUrl = string.Format("https://github.com/{0}/releases/download/{1}/MagicOnline-SkinKit-{1}.zip", repo, tag);
+                        info.DownloadUrl = string.Format("https://github.com/{0}/releases/download/{1}/MagicOnline-Patch-{1}.zip", repo, tag);
                         info.DownloadKind = "zip";
                         FinalizeStatus(info);
                         return true;
@@ -238,18 +259,30 @@ namespace MagicOnlineAssetStudio
             if (!string.IsNullOrEmpty(htmlUrl)) info.ReleasePageUrl = htmlUrl;
             info.ReleaseNotes = body ?? "";
 
-            // Search asset download URLs (.exe preferred, .zip fallback)
+            // Search asset download URLs (lightweight Patch .zip preferred, then .exe, then full .zip)
             MatchCollection urls = Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");
+            string patchZipUrl = null;
             string exeUrl = null;
             string zipUrl = null;
             for (int i = 0; i < urls.Count; i++)
             {
                 string u = UnescapeJson(urls[i].Groups[1].Value);
-                if (u.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && exeUrl == null) exeUrl = u;
+                if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                    u.IndexOf("Patch", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    patchZipUrl == null)
+                {
+                    patchZipUrl = u;
+                }
+                else if (u.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && exeUrl == null) exeUrl = u;
                 else if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && zipUrl == null) zipUrl = u;
             }
 
-            if (exeUrl != null)
+            if (patchZipUrl != null)
+            {
+                info.DownloadUrl = patchZipUrl;
+                info.DownloadKind = "zip";
+            }
+            else if (exeUrl != null)
             {
                 info.DownloadUrl = exeUrl;
                 info.DownloadKind = "exe";
@@ -333,9 +366,35 @@ namespace MagicOnlineAssetStudio
             {
                 string tmpZip = Path.Combine(Path.GetTempPath(), "magiconline_studio_update.zip");
                 if (onProgress != null) onProgress(5, "Đang tải gói cập nhật ZIP v" + info.LatestVersion + "...");
-                DownloadFileWithProgress(info.DownloadUrl, tmpZip, onProgress);
+                try
+                {
+                    DownloadFileWithProgress(info.DownloadUrl, tmpZip, onProgress);
+                }
+                catch
+                {
+                    // Fallback to direct .exe download if lightweight Patch ZIP is missing on an older release
+                    if (info.DownloadUrl.IndexOf("MagicOnline-Patch-", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        string fallbackExe = Regex.Replace(info.DownloadUrl, "MagicOnline-Patch-[^/]+\\.zip$", "MagicOnline-AssetStudio.exe", RegexOptions.IgnoreCase);
+                        if (onProgress != null) onProgress(5, "Đang tải MagicOnline-AssetStudio v" + info.LatestVersion + "...");
+                        DownloadFileWithProgress(fallbackExe, stagedExe, onProgress);
+                        byte[] magic = new byte[2];
+                        using (FileStream fs = File.OpenRead(stagedExe))
+                        {
+                            if (fs.Read(magic, 0, 2) < 2 || magic[0] != 0x4D || magic[1] != 0x5A)
+                            {
+                                try { File.Delete(stagedExe); } catch { }
+                                throw new InvalidOperationException("File tải về không phải định dạng .exe hợp lệ.");
+                            }
+                        }
+                        if (onProgress != null) onProgress(98, "Đang khởi động lại phiên bản mới...");
+                        LaunchSelfSwapScript(currentExe, stagedExe, Process.GetCurrentProcess().Id);
+                        return true;
+                    }
+                    throw;
+                }
 
-                if (onProgress != null) onProgress(88, "Đang giải nén file chương trình (bảo toàn 100% dữ liệu skin)...");
+                if (onProgress != null) onProgress(88, "Đang giải nén file chương trình & dữ liệu game (bảo toàn 100% skin)...");
                 bool foundExe = false;
                 using (ZipArchive za = ZipFile.OpenRead(tmpZip))
                 {
@@ -351,7 +410,6 @@ namespace MagicOnlineAssetStudio
                         // NEVER allow touching user data directories or APKs!
                         string low = norm.ToLowerInvariant();
                         if (low.Contains("..") ||
-                            low.StartsWith("apk_decompiled/") ||
                             low.StartsWith("skins/") ||
                             low.StartsWith("output/") ||
                             low.StartsWith("tools/orig_backup/") ||
@@ -366,6 +424,30 @@ namespace MagicOnlineAssetStudio
                         {
                             ent.ExtractToFile(stagedExe, true);
                             foundExe = true;
+                        }
+                        else if (low.StartsWith("apk_decompiled/assets/"))
+                        {
+                            string relAsset = norm.Substring("apk_decompiled/assets/".Length);
+                            if (relAsset.Contains("/")) continue;
+                            string dst = Path.Combine(kitDir, "apk_decompiled", "assets", relAsset);
+                            string parent = Path.GetDirectoryName(dst);
+                            if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
+
+                            if (SafeXmlAssetHashes.Contains(relAsset))
+                            {
+                                // Refresh stock XML data tables (never user-edited skins)
+                                ent.ExtractToFile(dst, true);
+                                string bakPath = Path.Combine(kitDir, "tools", "orig_backup", relAsset);
+                                if (File.Exists(bakPath))
+                                {
+                                    try { File.Copy(dst, bakPath, true); } catch { }
+                                }
+                            }
+                            else if (!File.Exists(dst))
+                            {
+                                // Only add newly introduced stock assets (e.g. new heroes like Misaki); NEVER overwrite existing user assets
+                                ent.ExtractToFile(dst, false);
+                            }
                         }
                         else if (low.StartsWith("studiosrc/") ||
                                  low.Equals("huong_dan.txt") ||
@@ -471,6 +553,248 @@ namespace MagicOnlineAssetStudio
             psi.UseShellExecute = false;
             psi.WindowStyle = ProcessWindowStyle.Hidden;
             Process.Start(psi);
+        }
+    }
+
+    /// <summary>
+    /// Mandatory blocking update gate shown on startup whenever a newer release exists.
+    /// Users must either update automatically or exit the outdated application.
+    /// </summary>
+    public class ForceUpdateDialog : Form
+    {
+        private readonly string _kitDir;
+        private readonly UpdateInfo _info;
+        private bool _isDownloading = false;
+        private bool _updateLaunched = false;
+
+        private readonly ProgressBar _prg;
+        private readonly Label _lblStatus;
+        private readonly ModernButton _btnUpdate;
+        private readonly ModernButton _btnManual;
+        private readonly ModernButton _btnExit;
+
+        public bool UpdateLaunched { get { return _updateLaunched; } }
+
+        public ForceUpdateDialog(string kitDir, UpdateInfo info, Icon appIcon)
+        {
+            _kitDir = kitDir;
+            _info = info;
+            if (appIcon != null) Icon = appIcon;
+
+            Text = L10n.T("Bắt Buộc Cập Nhật — MagicOnline Asset Studio", "Mandatory Update Required — MagicOnline Asset Studio");
+            Size = new Size(560, 440);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = UiTheme.AppBg;
+            Font = new Font("Segoe UI", 9.25f);
+
+            CardPanel card = new CardPanel
+            {
+                Location = new Point(16, 16),
+                Size = new Size(512, 370),
+                CornerRadius = 14,
+                FillColor = Color.White,
+                BorderColor = UiTheme.CardBorder
+            };
+
+            Panel headerBar = new Panel
+            {
+                Location = new Point(1, 1),
+                Size = new Size(510, 68),
+                BackColor = UiTheme.Primary
+            };
+            Label lblTitle = new Label
+            {
+                Text = L10n.T("Cập nhật bắt buộc lên v" + info.LatestVersion, "Mandatory Update to v" + info.LatestVersion),
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(18, 12),
+                AutoSize = true
+            };
+            Label lblSub = new Label
+            {
+                Text = L10n.T(
+                    string.Format("Phiên bản hiện tại: v{0}  →  Phiên bản mới: v{1}", UpdateManager.CurrentVersion, info.LatestVersion),
+                    string.Format("Current version: v{0}  →  Latest version: v{1}", UpdateManager.CurrentVersion, info.LatestVersion)),
+                Font = new Font("Segoe UI", 8.75f),
+                ForeColor = Color.FromArgb(219, 234, 254),
+                Location = new Point(19, 40),
+                AutoSize = true
+            };
+            headerBar.Controls.AddRange(new Control[] { lblTitle, lblSub });
+
+            Label lblNotice = new Label
+            {
+                Text = L10n.T(
+                    "Phiên bản bạn đang dùng đã cũ. Vui lòng cập nhật để tiếp tục sử dụng dữ liệu tướng, ải và công cụ mới nhất.\n✓ 100% skin, ảnh và nhạc nền đã tùy biến của bạn được GIỮ NGUYÊN an toàn.",
+                    "Your current version is outdated. Please update to continue using the latest hero data, stage lookups, and tools.\n✓ 100% of your custom skins, images, and BGM are safely PRESERVED."),
+                Font = new Font("Segoe UI", 8.75f),
+                ForeColor = UiTheme.TextMain,
+                Location = new Point(18, 80),
+                Size = new Size(476, 56)
+            };
+
+            string notes = string.IsNullOrWhiteSpace(info.ReleaseNotes)
+                ? L10n.T("Cập nhật dữ liệu & sửa lỗi mới nhất.", "Latest data sync and bug fixes.")
+                : info.ReleaseNotes.Trim();
+
+            TextBox txtNotes = new TextBox
+            {
+                Location = new Point(18, 142),
+                Size = new Size(476, 118),
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = UiTheme.SoftBg,
+                ForeColor = UiTheme.TextMain,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 8.5f),
+                Text = notes
+            };
+
+            _prg = new ProgressBar
+            {
+                Location = new Point(18, 270),
+                Size = new Size(476, 14),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Visible = false
+            };
+
+            _lblStatus = new Label
+            {
+                Location = new Point(18, 288),
+                Size = new Size(476, 22),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = UiTheme.Primary,
+                Text = L10n.T("Bấm 'Cập nhật ngay' để tự động tải và khởi động lại.", "Click 'Update Now' to download and restart automatically.")
+            };
+
+            _btnUpdate = new ModernButton
+            {
+                Text = L10n.T("Cập nhật ngay v" + info.LatestVersion, "Update Now v" + info.LatestVersion),
+                Kind = ModernButtonKind.Success,
+                Location = new Point(18, 316),
+                Size = new Size(194, 38),
+                CornerRadius = 10
+            };
+            _btnUpdate.Click += BtnUpdate_Click;
+
+            _btnManual = new ModernButton
+            {
+                Text = L10n.T("Tải thủ công ↗", "Manual Download ↗"),
+                Kind = ModernButtonKind.Soft,
+                Location = new Point(222, 316),
+                Size = new Size(146, 38),
+                CornerRadius = 10
+            };
+            _btnManual.Click += delegate
+            {
+                try { Process.Start(info.ReleasePageUrl); } catch { }
+            };
+
+            _btnExit = new ModernButton
+            {
+                Text = L10n.T("Thoát app", "Exit App"),
+                Kind = ModernButtonKind.DangerSoft,
+                Location = new Point(378, 316),
+                Size = new Size(116, 38),
+                CornerRadius = 10
+            };
+            _btnExit.Click += delegate
+            {
+                if (_isDownloading) return;
+                DialogResult = DialogResult.Cancel;
+                Close();
+            };
+
+            card.Controls.AddRange(new Control[] { headerBar, lblNotice, txtNotes, _prg, _lblStatus, _btnUpdate, _btnManual, _btnExit });
+            Controls.Add(card);
+
+            FormClosing += delegate(object s, FormClosingEventArgs e)
+            {
+                if (_isDownloading)
+                {
+                    e.Cancel = true;
+                }
+            };
+        }
+
+        private void BtnUpdate_Click(object sender, EventArgs e)
+        {
+            if (_isDownloading) return;
+            _isDownloading = true;
+            _btnUpdate.Enabled = false;
+            _btnExit.Enabled = false;
+            _prg.Value = 0;
+            _prg.Visible = true;
+            _lblStatus.ForeColor = UiTheme.Primary;
+            _lblStatus.Text = L10n.T("Đang bắt đầu tải bản cập nhật...", "Starting update download...");
+
+            Thread th = new Thread(delegate()
+            {
+                try
+                {
+                    bool launched = UpdateManager.DownloadAndApplyUpdate(_kitDir, _info, delegate(int pct, string st)
+                    {
+                        try
+                        {
+                            BeginInvoke(new Action(delegate
+                            {
+                                _prg.Value = Math.Max(0, Math.Min(100, pct));
+                                _lblStatus.Text = st;
+                            }));
+                        }
+                        catch { }
+                    });
+
+                    BeginInvoke(new Action(delegate
+                    {
+                        _isDownloading = false;
+                        if (launched)
+                        {
+                            _updateLaunched = true;
+                            DialogResult = DialogResult.OK;
+                            Close();
+                        }
+                        else
+                        {
+                            _prg.Visible = false;
+                            _btnUpdate.Enabled = true;
+                            _btnExit.Enabled = true;
+                            _lblStatus.Text = L10n.T("Đã mở trang tải thủ công trên trình duyệt.", "Opened Releases page in browser.");
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        BeginInvoke(new Action(delegate
+                        {
+                            _isDownloading = false;
+                            _prg.Visible = false;
+                            _btnUpdate.Enabled = true;
+                            _btnExit.Enabled = true;
+                            _lblStatus.ForeColor = UiTheme.DangerSoftFg;
+                            _lblStatus.Text = L10n.T("Lỗi tải: ", "Download failed: ") + ex.Message;
+                            MessageBox.Show(
+                                L10n.T(
+                                    "Không thể tự động tải bản cập nhật:\n" + ex.Message + "\n\nBạn có thể bấm 'Tải thủ công' hoặc thử lại.",
+                                    "Automatic update failed:\n" + ex.Message + "\n\nYou can click 'Manual Download' or retry."),
+                                L10n.T("Lỗi cập nhật", "Update Error"),
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning);
+                        }));
+                    }
+                    catch { }
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
         }
     }
 }

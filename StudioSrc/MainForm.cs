@@ -150,6 +150,7 @@ namespace MagicOnlineAssetStudio
         private UpdateInfo _latestUpdate = null;
         private bool _checkingUpdate = false;
         private bool _downloadingUpdate = false;
+        private bool _forceUpdateShown = false;
 
         // State & Performance Cache
         private List<AssetItem> _filteredImages = new List<AssetItem>();
@@ -2328,6 +2329,7 @@ namespace MagicOnlineAssetStudio
                             _btnHeaderUpdate.Text = "Cập nhật v" + info.LatestVersion;
                             _btnHeaderUpdate.Visible = true;
                             _navInfo.ShowBadge = true;
+                            ShowForceUpdateGate(info);
                         }
                         else
                         {
@@ -2347,6 +2349,22 @@ namespace MagicOnlineAssetStudio
             });
             th.IsBackground = true;
             th.Start();
+        }
+
+        private void ShowForceUpdateGate(UpdateInfo info)
+        {
+            if (_forceUpdateShown || info == null || !info.HasUpdate) return;
+            _forceUpdateShown = true;
+            try
+            {
+                using (ForceUpdateDialog dlg = new ForceUpdateDialog(_kitDir, info, Icon))
+                {
+                    dlg.ShowDialog(this);
+                }
+            }
+            catch { }
+            // Mandatory update: exit whether the updater script was launched or user dismissed the dialog
+            Application.Exit();
         }
 
         private void BtnDoUpdate_Click(object sender, EventArgs e)

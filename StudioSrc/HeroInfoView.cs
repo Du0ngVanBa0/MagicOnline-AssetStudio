@@ -8,7 +8,10 @@ namespace MagicOnlineAssetStudio
     public class HeroInfoPanel : Panel
     {
         private HeroFullInfo _hero;
+        private int _evolvePlus = 0;
         private readonly Panel _content;
+
+        public int EvolvePlus { get { return _evolvePlus; } }
 
         public HeroInfoPanel()
         {
@@ -34,6 +37,7 @@ namespace MagicOnlineAssetStudio
         public void SetHero(HeroFullInfo hero)
         {
             _hero = hero;
+            _evolvePlus = 0;
             AutoScrollPosition = new Point(0, 0);
             RebuildLayout();
         }
@@ -151,15 +155,65 @@ namespace MagicOnlineAssetStudio
 
             Panel box = CreateSectionCard(y, w, Color.White, UiTheme.CardBorder);
             int pad = 10;
+
+            // Evolve +0 .. +4 switcher (matches CUpstarLayer.lua: rawGrow * (60 + plus * 10) / 1000)
+            FlowLayoutPanel evoBar = new FlowLayoutPanel
+            {
+                Location = new Point(pad, 8),
+                Width = w - pad * 2,
+                Height = 26,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            Label lblEvo = new Label
+            {
+                Text = "Evolve:",
+                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
+                ForeColor = UiTheme.TextMuted,
+                AutoSize = true,
+                Margin = new Padding(0, 4, 6, 0)
+            };
+            evoBar.Controls.Add(lblEvo);
+            for (int step = 0; step <= 4; step++)
+            {
+                int capturedStep = step;
+                bool active = (_evolvePlus == step);
+                Button btn = new Button
+                {
+                    Text = "+" + step,
+                    Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                    Size = new Size(34, 22),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = active ? UiTheme.Primary : UiTheme.SoftBg,
+                    ForeColor = active ? Color.White : UiTheme.TextMain,
+                    Cursor = Cursors.Hand,
+                    Margin = new Padding(0, 1, 4, 0)
+                };
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = active ? UiTheme.Primary : UiTheme.SoftBorder;
+                btn.Click += delegate
+                {
+                    if (_evolvePlus == capturedStep) return;
+                    Point scrollPos = new Point(-AutoScrollPosition.X, -AutoScrollPosition.Y);
+                    _evolvePlus = capturedStep;
+                    RebuildLayout();
+                    AutoScrollPosition = scrollPos;
+                };
+                evoBar.Controls.Add(btn);
+            }
+            box.Controls.Add(evoBar);
+
+            int topTilesY = 38;
             int colW = (w - pad * 3) / 2;
             int tileH = 44;
 
-            AddStatTile(box, pad, 10, colW, tileH, "HP", _hero.HpBase, _hero.HpGrow, Color.FromArgb(22, 163, 74));
-            AddStatTile(box, pad * 2 + colW, 10, colW, tileH, "ATK", _hero.AttBase, _hero.AttGrow, Color.FromArgb(220, 38, 38));
-            AddStatTile(box, pad, 10 + tileH + 8, colW, tileH, "DEF", _hero.DefBase, _hero.DefGrow, Color.FromArgb(37, 99, 235));
-            AddStatTile(box, pad * 2 + colW, 10 + tileH + 8, colW, tileH, "Magic", _hero.MpBase, _hero.MpGrow, Color.FromArgb(147, 51, 234));
+            AddStatTile(box, pad, topTilesY, colW, tileH, "HP", _hero.HpBase, _hero.HpGrow, Color.FromArgb(22, 163, 74));
+            AddStatTile(box, pad * 2 + colW, topTilesY, colW, tileH, "ATK", _hero.AttBase, _hero.AttGrow, Color.FromArgb(220, 38, 38));
+            AddStatTile(box, pad, topTilesY + tileH + 8, colW, tileH, "DEF", _hero.DefBase, _hero.DefGrow, Color.FromArgb(37, 99, 235));
+            AddStatTile(box, pad * 2 + colW, topTilesY + tileH + 8, colW, tileH, "Magic", _hero.MpBase, _hero.MpGrow, Color.FromArgb(147, 51, 234));
 
-            int iy = 10 + (tileH + 8) * 2;
+            int iy = topTilesY + (tileH + 8) * 2;
 
             List<string> sec = new List<string>();
             if (_hero.Sp > 0) sec.Add("SP: " + _hero.Sp);
@@ -272,7 +326,7 @@ namespace MagicOnlineAssetStudio
             for (int i = 0; i < _hero.Awakens.Count; i++)
             {
                 HeroAwakenInfo a = _hero.Awakens[i];
-                bool unlocked = (a.UnlockStar <= _hero.Star);
+                bool unlocked = (_hero.Star * 10 + _evolvePlus >= a.RawLevel);
 
                 if (i > 0)
                 {
@@ -458,7 +512,7 @@ namespace MagicOnlineAssetStudio
             };
             Label lVal = new Label
             {
-                Text = string.Format("{0:N0}  (+{1})", baseVal, HeroInfoDatabase.FormatGrowPerLv(growVal)),
+                Text = string.Format("{0:N0}  (+{1})", baseVal, HeroInfoDatabase.FormatGrowPerLv(growVal, _evolvePlus)),
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = UiTheme.TextMain,
                 Location = new Point(8, 20),
@@ -657,11 +711,13 @@ namespace MagicOnlineAssetStudio
                 Kind = ModernButtonKind.Primary,
                 Dock = DockStyle.Fill
             };
+            HeroInfoPanel infoPanel = new HeroInfoPanel { Dock = DockStyle.Fill };
+            infoPanel.SetHero(hero);
             btnCopy.Click += delegate
             {
                 try
                 {
-                    Clipboard.SetText(hero.FormatPlainText());
+                    Clipboard.SetText(hero.FormatPlainText(infoPanel.EvolvePlus));
                     btnCopy.Text = L10n.T("Đã sao chép!", "Copied!");
                 }
                 catch { }
@@ -684,8 +740,6 @@ namespace MagicOnlineAssetStudio
                 Dock = DockStyle.Fill,
                 Padding = new Padding(14)
             };
-            HeroInfoPanel infoPanel = new HeroInfoPanel { Dock = DockStyle.Fill };
-            infoPanel.SetHero(hero);
             rightCard.Controls.Add(infoPanel);
             rightWrap.Controls.Add(rightCard);
 
