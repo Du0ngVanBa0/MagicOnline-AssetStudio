@@ -20,7 +20,8 @@ namespace MagicOnlineAssetStudio
         public string BigRelUrl;
         public string FaceRelUrl;
         public bool HasFace;
-        public string DisplayLabel { get { return Name + " · " + FileKey; } }
+        public bool IsNew;
+        public string DisplayLabel { get { return (IsNew ? "[NEW] " : "") + Name + " · " + FileKey; } }
     }
 
     public class SkinGalleryDialog : Form
@@ -116,8 +117,8 @@ namespace MagicOnlineAssetStudio
             Label lBanTitle = new Label
             {
                 Text = L10n.T(
-                    "Kho Ảnh Tham Khảo Mod — Đồng bộ 100% cùng MagicDB (223 ảnh độc bản)",
-                    "Mod Skin Reference Gallery — 100% synced with MagicDB (223 unique skins)"),
+                    "Kho Ảnh Tham Khảo Mod — Đồng bộ 100% cùng MagicDB (245 ảnh độc bản)",
+                    "Mod Skin Reference Gallery — 100% synced with MagicDB (245 unique skins)"),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = UiTheme.PrimarySoftFg,
                 Location = new Point(14, 8),
@@ -272,12 +273,17 @@ namespace MagicOnlineAssetStudio
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Location = new Point(228, 6),
-                Width = 108,
+                Width = 114,
                 BackColor = UiTheme.SoftBg,
                 ForeColor = UiTheme.TextMain,
                 FlatStyle = FlatStyle.Flat
             };
-            _cmbSort.Items.AddRange(new object[] { "Tên A → Z", "Tên Z → A" });
+            _cmbSort.Items.AddRange(new object[]
+            {
+                L10n.T("Mới → Cũ", "New → Old"),
+                L10n.T("Tên A → Z", "Name A → Z"),
+                L10n.T("Tên Z → A", "Name Z → A")
+            });
             _cmbSort.SelectedIndex = 0;
             _cmbSort.SelectedIndexChanged += delegate { ApplyFilter(); };
 
@@ -286,7 +292,7 @@ namespace MagicOnlineAssetStudio
                 Text = L10n.T("Lọc theo tướng đang sửa", "Match Current Hero"),
                 Kind = ModernButtonKind.Soft,
                 CornerRadius = 8,
-                Location = new Point(344, 5),
+                Location = new Point(350, 5),
                 Size = new Size(162, 28),
                 Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
                 Enabled = !string.IsNullOrEmpty(_initialHeroQuery)
@@ -430,11 +436,17 @@ namespace MagicOnlineAssetStudio
                 _filtered.Add(it);
             }
 
-            bool desc = (_cmbSort != null && _cmbSort.SelectedIndex == 1);
+            int sortIdx = _cmbSort != null ? _cmbSort.SelectedIndex : 0;
             _filtered.Sort(delegate(SkinRefItem a, SkinRefItem b)
             {
+                if (sortIdx == 0)
+                {
+                    int na = a.IsNew ? 1 : 0;
+                    int nb = b.IsNew ? 1 : 0;
+                    if (na != nb) return nb.CompareTo(na);
+                }
                 int c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                if (c != 0) return desc ? -c : c;
+                if (c != 0) return sortIdx == 2 ? -c : c;
                 return string.Compare(a.Id, b.Id, StringComparison.OrdinalIgnoreCase);
             });
 
@@ -470,7 +482,7 @@ namespace MagicOnlineAssetStudio
                     SkinRefItem it = visibleBatch[i];
                     string localPath = EnsureLocalImageFile(it, false);
                     if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath)) continue;
-                    Bitmap thumb = CreateThumb(localPath, 92, 126);
+                    Bitmap thumb = CreateThumb(localPath, 92, 126, it.IsNew);
                     int idx = i;
                     try
                     {
@@ -499,7 +511,7 @@ namespace MagicOnlineAssetStudio
             SkinRefItem it = _lvSkins.SelectedItems[0].Tag as SkinRefItem;
             if (it == null) return;
 
-            _lblSelName.Text = it.Name;
+            _lblSelName.Text = (it.IsNew ? "[NEW] " : "") + it.Name;
             _lblSelPath.Text = it.FileKey;
             _btnApply.Enabled = false;
             _btnOpenDir.Enabled = false;
@@ -606,6 +618,7 @@ namespace MagicOnlineAssetStudio
                 string big = ExtractStr(o, "big");
                 string face = ExtractStr(o, "face");
                 if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(big)) continue;
+                bool isNew = Regex.IsMatch(o, "\"isNew\"\\s*:\\s*true", RegexOptions.IgnoreCase);
                 list.Add(new SkinRefItem
                 {
                     Id = id,
@@ -613,7 +626,8 @@ namespace MagicOnlineAssetStudio
                     FileKey = fileKey,
                     BigRelUrl = big,
                     FaceRelUrl = face,
-                    HasFace = !string.IsNullOrEmpty(face)
+                    HasFace = !string.IsNullOrEmpty(face),
+                    IsNew = isNew
                 });
             }
             return list;
@@ -636,7 +650,7 @@ namespace MagicOnlineAssetStudio
             return canvas;
         }
 
-        private static Bitmap CreateThumb(string path, int tw, int th)
+        private static Bitmap CreateThumb(string path, int tw, int th, bool isNew)
         {
             Bitmap canvas = new Bitmap(tw, th);
             try
@@ -652,6 +666,17 @@ namespace MagicOnlineAssetStudio
                         int dw = Math.Max(1, (int)(src.Width * scale));
                         int dh = Math.Max(1, (int)(src.Height * scale));
                         g.DrawImage(src, (tw - dw) / 2, (th - dh) / 2, dw, dh);
+                    }
+                    if (isNew)
+                    {
+                        Rectangle badge = new Rectangle(4, 4, 34, 15);
+                        using (SolidBrush br = new SolidBrush(Color.FromArgb(225, 29, 72)))
+                        using (Font f = new Font("Segoe UI", 6.75f, FontStyle.Bold))
+                        {
+                            g.FillRectangle(br, badge);
+                            TextRenderer.DrawText(g, "NEW", f, badge, Color.White,
+                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                        }
                     }
                 }
             }

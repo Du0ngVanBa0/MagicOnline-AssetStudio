@@ -21,6 +21,8 @@ namespace MagicOnlineAssetStudio
 
         // Header
         private Label _lblStats;
+        private NotificationStore _notifStore;
+        private NotificationBellButton _btnNotif;
         private ModernButton _btnLang;
         private ModernButton _btnHeaderUpdate;
         private ModernButton _btnBuildApk;
@@ -180,6 +182,7 @@ namespace MagicOnlineAssetStudio
             L10n.LoadPreference(_catalog.ToolsDir);
             _catalog.Load();
             _heroDb.LoadFromAssets(_catalog.AssetsDir);
+            _notifStore = new NotificationStore(_kitDir);
             _ffmpegExe = AudioHelper.FindFfmpeg(_catalog.ToolsDir);
 
             Text = string.Format("MagicOnline Asset Studio v{0} — Tùy Biến Ảnh, Khung, Trang Bị & Nhạc Nền", UpdateManager.CurrentVersion);
@@ -232,7 +235,11 @@ namespace MagicOnlineAssetStudio
                     im.Dispose();
                 }
             };
-            Shown += delegate { RunUpdateCheck(true); };
+            Shown += delegate
+            {
+                RunUpdateCheck(true);
+                RefreshNotificationsAsync();
+            };
         }
 
         private void LoadAppIcon()
@@ -318,7 +325,7 @@ namespace MagicOnlineAssetStudio
                 CornerRadius = 18,
                 Size = new Size(148, 38),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(topBar.Width - 594, 15),
+                Location = new Point(topBar.Width - 644, 15),
                 Visible = false
             };
             _btnHeaderUpdate.Click += delegate
@@ -326,6 +333,14 @@ namespace MagicOnlineAssetStudio
                 SwitchPage(4);
                 if (_latestUpdate != null && _latestUpdate.HasUpdate) BtnDoUpdate_Click(null, EventArgs.Empty);
             };
+
+            _btnNotif = new NotificationBellButton
+            {
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(topBar.Width - 486, 15),
+                UnreadCount = _notifStore.UnreadCount
+            };
+            _btnNotif.Click += BtnNotif_Click;
 
             _btnLang = new ModernButton
             {
@@ -367,7 +382,7 @@ namespace MagicOnlineAssetStudio
             };
             _btnOpenFolder.Click += delegate { Process.Start("explorer.exe", _kitDir); };
 
-            topBar.Controls.AddRange(new Control[] { logo, lblTitle, _lblStats, _btnHeaderUpdate, _btnLang, _btnBuildApk, _btnOpenFolder });
+            topBar.Controls.AddRange(new Control[] { logo, lblTitle, _lblStats, _btnHeaderUpdate, _btnNotif, _btnLang, _btnBuildApk, _btnOpenFolder });
 
             // 2. Left Vertical Navigation Sidebar (Sole navigation — clean, modern!)
             Panel sidebar = new Panel
@@ -974,7 +989,7 @@ namespace MagicOnlineAssetStudio
             };
             _lblSkinRefHint = new Label
             {
-                Text = "✦ Kho Ảnh Tham Khảo Mod: 223 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!",
+                Text = "✦ Kho Ảnh Tham Khảo Mod: 245 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = UiTheme.PrimarySoftFg,
                 AutoSize = false,
@@ -2808,6 +2823,55 @@ namespace MagicOnlineAssetStudio
             }
         }
 
+        private void RefreshNotificationsAsync()
+        {
+            Thread th = new Thread(delegate()
+            {
+                try
+                {
+                    _notifStore.RefreshFromSource();
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (_btnNotif != null) _btnNotif.UnreadCount = _notifStore.UnreadCount;
+                    }));
+                }
+                catch { }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        private void BtnNotif_Click(object sender, EventArgs e)
+        {
+            string action = null;
+            using (NotificationDialog dlg = new NotificationDialog(_notifStore, Icon))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    action = dlg.SelectedAction;
+                }
+            }
+            if (_btnNotif != null) _btnNotif.UnreadCount = _notifStore.UnreadCount;
+
+            if (string.Equals(action, "open_skin_gallery", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchPage(0);
+                BtnOpenSkinGallery_Click(null, EventArgs.Empty);
+            }
+            else if (string.Equals(action, "open_lookup", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchPage(2);
+            }
+            else if (string.Equals(action, "open_audio", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchPage(1);
+            }
+            else if (string.Equals(action, "open_info", StringComparison.OrdinalIgnoreCase))
+            {
+                SwitchPage(4);
+            }
+        }
+
         private void BtnOpenSkinGallery_Click(object sender, EventArgs e)
         {
             string heroHint = (_selectedItem != null && _selectedItem.Category == "NhanVat")
@@ -3270,8 +3334,8 @@ namespace MagicOnlineAssetStudio
             if (_radFace != null) _radFace.Text = en ? "Avatar" : "Avatar Vuông";
             if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar" : "Cắt Avatar";
             if (_lblSkinRefHint != null) _lblSkinRefHint.Text = en
-                ? "✦ Mod Skin Reference Gallery: 223 unique hero skins ready to preview & apply!"
-                : "✦ Kho Ảnh Tham Khảo Mod: 223 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!";
+                ? "✦ Mod Skin Reference Gallery: 245 unique hero skins ready to preview & apply!"
+                : "✦ Kho Ảnh Tham Khảo Mod: 245 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!";
             if (_btnOpenSkinGallery != null) _btnOpenSkinGallery.Text = en ? "Skin Gallery" : "Kho Ảnh Mod";
             if (_btnPickImg != null) _btnPickImg.Text = en ? "Choose Image..." : "Chọn ảnh từ máy...";
             if (_btnFit != null) _btnFit.Text = en ? "Fit" : "Vừa khung";

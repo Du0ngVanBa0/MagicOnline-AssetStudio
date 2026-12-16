@@ -23,6 +23,7 @@ echo Dang bien dich MagicOnline-AssetStudio.exe ...
     "StudioSrc\HeroInfoData.cs" ^
     "StudioSrc\HeroInfoView.cs" ^
     "StudioSrc\SkinGalleryDialog.cs" ^
+    "StudioSrc\NotificationManager.cs" ^
     "StudioSrc\ModernControls.cs" ^
     "StudioSrc\ImageEditorControl.cs" ^
     "StudioSrc\AudioHelper.cs" ^
