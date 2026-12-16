@@ -117,8 +117,8 @@ namespace MagicOnlineAssetStudio
             Label lBanTitle = new Label
             {
                 Text = L10n.T(
-                    "Kho Ảnh Tham Khảo Mod — Đồng bộ 100% cùng MagicDB (245 ảnh độc bản)",
-                    "Mod Skin Reference Gallery — 100% synced with MagicDB (245 unique skins)"),
+                    "Kho Ảnh Tham Khảo Mod — Đồng bộ 100% cùng MagicDB (255 ảnh độc bản)",
+                    "Mod Skin Reference Gallery — 100% synced with MagicDB (255 unique skins)"),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = UiTheme.PrimarySoftFg,
                 Location = new Point(14, 8),
