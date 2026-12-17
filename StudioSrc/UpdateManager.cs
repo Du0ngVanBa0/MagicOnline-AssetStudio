@@ -29,7 +29,7 @@ namespace MagicOnlineAssetStudio
 
     public static class UpdateManager
     {
-        public const string CurrentVersion = "0.12.13";
+        public const string CurrentVersion = "0.12.14";
         public const string DefaultRepo = "Du0ngVanBa0/MagicOnline-AssetStudio";
 
         // Read-only game XML data tables safe to refresh on auto-update (never user skins)
@@ -299,14 +299,28 @@ namespace MagicOnlineAssetStudio
             }
         }
 
+        public static string PickLocalizedReleaseNotes(string rawBody)
+        {
+            if (string.IsNullOrWhiteSpace(rawBody)) return "";
+            string text = rawBody.Replace("\r\n", "\n").Trim();
+            int sepIdx = text.IndexOf("\n---", StringComparison.Ordinal);
+            if (sepIdx < 0) return text;
+            string viPart = text.Substring(0, sepIdx).Trim();
+            string enRaw = text.Substring(sepIdx + 4).Trim().TrimStart('-').Trim();
+            string enPart = Regex.Replace(enRaw, @"^##\s*English Release Notes\s*\n*", "", RegexOptions.IgnoreCase).Trim();
+            string chosen = (L10n.IsEn && !string.IsNullOrWhiteSpace(enPart)) ? enPart : viPart;
+            return chosen.Replace("\n", Environment.NewLine);
+        }
+
         private static void FinalizeStatus(UpdateInfo info)
         {
             info.Success = true;
             info.HasUpdate = (CompareVersions(info.LatestVersion, CurrentVersion) > 0);
             if (info.HasUpdate)
             {
-                info.StatusMessage = string.Format("Đã có phiên bản mới v{0} (hiện tại: v{1}) — Cập nhật an toàn, giữ nguyên 100% skin & dữ liệu!",
-                    info.LatestVersion, CurrentVersion);
+                info.StatusMessage = L10n.T(
+                    string.Format("Đã có phiên bản mới v{0} (hiện tại: v{1}) — Cập nhật an toàn, giữ nguyên 100% skin & dữ liệu!", info.LatestVersion, CurrentVersion),
+                    string.Format("New version v{0} available (current: v{1}) — Safe update preserving 100% of your skins & data!", info.LatestVersion, CurrentVersion));
             }
             else
             {
@@ -387,7 +401,7 @@ namespace MagicOnlineAssetStudio
                                 throw new InvalidOperationException("File tải về không phải định dạng .exe hợp lệ.");
                             }
                         }
-                        if (onProgress != null) onProgress(98, "Đang khởi động lại phiên bản mới...");
+                        if (onProgress != null) onProgress(98, L10n.T("Đang khởi động lại phiên bản mới...", "Restarting updated version..."));
                         LaunchSelfSwapScript(currentExe, stagedExe, Process.GetCurrentProcess().Id);
                         return true;
                     }
@@ -469,7 +483,7 @@ namespace MagicOnlineAssetStudio
                 }
             }
 
-            if (onProgress != null) onProgress(98, "Đang khởi động lại phiên bản mới...");
+            if (onProgress != null) onProgress(98, L10n.T("Đang khởi động lại phiên bản mới...", "Restarting updated version..."));
             LaunchSelfSwapScript(currentExe, stagedExe, Process.GetCurrentProcess().Id);
             return true;
         }
@@ -508,7 +522,9 @@ namespace MagicOnlineAssetStudio
                                 if (pct != lastPct)
                                 {
                                     lastPct = pct;
-                                    onProgress(pct, string.Format("Đang tải... {0:0.0} MB / {1:0.0} MB", got / 1048576.0, total / 1048576.0));
+                                    onProgress(pct, L10n.T(
+                                        string.Format("Đang tải... {0:0.0} MB / {1:0.0} MB", got / 1048576.0, total / 1048576.0),
+                                        string.Format("Downloading... {0:0.0} MB / {1:0.0} MB", got / 1048576.0, total / 1048576.0)));
                                 }
                             }
                         }
@@ -636,9 +652,9 @@ namespace MagicOnlineAssetStudio
                 Size = new Size(476, 56)
             };
 
-            string notes = string.IsNullOrWhiteSpace(info.ReleaseNotes)
-                ? L10n.T("Cập nhật dữ liệu & sửa lỗi mới nhất.", "Latest data sync and bug fixes.")
-                : info.ReleaseNotes.Trim();
+            string notes = UpdateManager.PickLocalizedReleaseNotes(info.ReleaseNotes);
+            if (string.IsNullOrWhiteSpace(notes))
+                notes = L10n.T("Cập nhật dữ liệu & sửa lỗi mới nhất.", "Latest data sync and bug fixes.");
 
             TextBox txtNotes = new TextBox
             {
@@ -719,6 +735,13 @@ namespace MagicOnlineAssetStudio
                 if (_isDownloading)
                 {
                     e.Cancel = true;
+                }
+            };
+            Shown += delegate
+            {
+                if (_info.DownloadKind != "page" && !_isDownloading)
+                {
+                    BtnUpdate_Click(null, EventArgs.Empty);
                 }
             };
         }

@@ -2387,8 +2387,8 @@ namespace MagicOnlineAssetStudio
                         {
                             _lblUpdateStatus.ForeColor = UiTheme.SuccessSoftFg;
                             _btnDoUpdate.Enabled = true;
-                            _btnDoUpdate.Text = "Cập nhật v" + info.LatestVersion;
-                            _btnHeaderUpdate.Text = "Cập nhật v" + info.LatestVersion;
+                            _btnDoUpdate.Text = L10n.T("Cập nhật v", "Update v") + info.LatestVersion;
+                            _btnHeaderUpdate.Text = L10n.T("Cập nhật v", "Update v") + info.LatestVersion;
                             _btnHeaderUpdate.Visible = true;
                             _navInfo.ShowBadge = true;
                             ShowForceUpdateGate(info);
@@ -2397,12 +2397,12 @@ namespace MagicOnlineAssetStudio
                         {
                             _lblUpdateStatus.ForeColor = info.Success ? UiTheme.TextMain : UiTheme.DangerSoftFg;
                             _btnDoUpdate.Enabled = false;
-                            _btnDoUpdate.Text = "Đã mới nhất";
+                            _btnDoUpdate.Text = L10n.T("Đã mới nhất", "Up to date");
                             _btnHeaderUpdate.Visible = false;
                             _navInfo.ShowBadge = false;
                             if (!silent && !info.Success)
                             {
-                                MessageBox.Show(info.StatusMessage, "Kiểm tra cập nhật", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                MessageBox.Show(info.StatusMessage, L10n.T("Kiểm tra cập nhật", "Check for Updates"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                             }
                         }
                     }));
@@ -2433,20 +2433,28 @@ namespace MagicOnlineAssetStudio
         {
             if (_downloadingUpdate || _latestUpdate == null || !_latestUpdate.HasUpdate) return;
 
-            string notes = string.IsNullOrWhiteSpace(_latestUpdate.ReleaseNotes)
-                ? "(Không có ghi chú thay đổi)"
-                : _latestUpdate.ReleaseNotes.Trim();
-            if (notes.Length > 450) notes = notes.Substring(0, 450) + "...";
+            string notes = UpdateManager.PickLocalizedReleaseNotes(_latestUpdate.ReleaseNotes);
+            if (string.IsNullOrWhiteSpace(notes))
+                notes = L10n.T("(Không có ghi chú thay đổi)", "(No release notes)");
+            if (notes.Length > 600) notes = notes.Substring(0, 600) + "...";
 
-            string msg = string.Format(
-                "Đã có phiên bản mới: v{0} (hiện tại: v{1})\n\n" +
-                "Thay đổi:\n{2}\n\n" +
-                "✓ Cập nhật chỉ thay thế file chương trình Studio.\n" +
-                "✓ Toàn bộ skin, ảnh, nhạc nền và bản sao lưu gốc của bạn được GIỮ NGUYÊN 100%.\n\n" +
-                "Bạn có muốn tải và cập nhật ngay bây giờ không?",
-                _latestUpdate.LatestVersion, UpdateManager.CurrentVersion, notes);
+            string msg = L10n.T(
+                string.Format(
+                    "Đã có phiên bản mới: v{0} (hiện tại: v{1})\n\n" +
+                    "Thay đổi:\n{2}\n\n" +
+                    "✓ Cập nhật chỉ thay thế file chương trình Studio.\n" +
+                    "✓ Toàn bộ skin, ảnh, nhạc nền và bản sao lưu gốc của bạn được GIỮ NGUYÊN 100%.\n\n" +
+                    "Bạn có muốn tải và cập nhật ngay bây giờ không?",
+                    _latestUpdate.LatestVersion, UpdateManager.CurrentVersion, notes),
+                string.Format(
+                    "New version available: v{0} (current: v{1})\n\n" +
+                    "What's New:\n{2}\n\n" +
+                    "✓ Only the Studio executable & catalog are updated.\n" +
+                    "✓ 100% of your custom skins, images, BGM, and stock backups are PRESERVED.\n\n" +
+                    "Download and update right now?",
+                    _latestUpdate.LatestVersion, UpdateManager.CurrentVersion, notes));
 
-            if (MessageBox.Show(msg, "Cập nhật MagicOnline Asset Studio", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            if (MessageBox.Show(msg, L10n.T("Cập nhật MagicOnline Asset Studio", "Update MagicOnline Asset Studio"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
             _downloadingUpdate = true;
@@ -2456,7 +2464,7 @@ namespace MagicOnlineAssetStudio
             _prgUpdate.Value = 0;
             _prgUpdate.Visible = true;
             _lblUpdateStatus.ForeColor = UiTheme.Primary;
-            _lblUpdateStatus.Text = "Đang bắt đầu tải bản cập nhật...";
+            _lblUpdateStatus.Text = L10n.T("Đang bắt đầu tải bản cập nhật...", "Starting update download...");
 
             UpdateInfo targetInfo = _latestUpdate;
             Thread th = new Thread(delegate()
