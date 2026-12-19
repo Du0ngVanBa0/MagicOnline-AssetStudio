@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace MagicOnlineAssetStudio
@@ -20,6 +21,9 @@ namespace MagicOnlineAssetStudio
         public string AltHashFile;
         public string ExpectSize;
         public string Notes;
+        public string SkinFile;
+        public string StockHashFile;
+        public string StockAltHashFile;
 
         public string DisplayLabel
         {
@@ -44,6 +48,7 @@ namespace MagicOnlineAssetStudio
         public string SkinsDir { get; private set; }
         public string ToolsDir { get; private set; }
         public List<AssetItem> Items { get; private set; }
+        private readonly Dictionary<string, string> _stockSkinHashes = new Dictionary<string, string>();
 
         public AssetCatalog(string kitDir)
         {
@@ -59,6 +64,7 @@ namespace MagicOnlineAssetStudio
         public void Load()
         {
             Items.Clear();
+            _stockSkinHashes.Clear();
             string tsvPath = Path.Combine(ToolsDir, "asset_catalog.tsv");
             if (!File.Exists(tsvPath)) return;
 
@@ -85,6 +91,24 @@ namespace MagicOnlineAssetStudio
                 item.Notes = cols.Length > 10 ? cols[10] : "";
                 Items.Add(item);
             }
+
+            var sharedArt = Items.Where(item => item.Category == "NhanVat" &&
+                !string.IsNullOrEmpty(item.HashFile) && !string.IsNullOrEmpty(item.AltHashFile))
+                .GroupBy(item => new { item.HashFile, item.AltHashFile })
+                .Where(group => group.Select(item => item.Star).Distinct().Count() > 1)
+                .SelectMany(group => group).ToList();
+            foreach (AssetItem item in sharedArt)
+            {
+                int id;
+                if (!int.TryParse(item.Id, out id) || id <= 0) continue;
+                item.SkinFile = "studio_hero_" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".png";
+                item.StockHashFile = item.HashFile;
+                item.StockAltHashFile = item.AltHashFile;
+                item.HashFile = TamgCrypto.GetMd5Hex("images/bigFace/" + item.SkinFile);
+                item.AltHashFile = TamgCrypto.GetMd5Hex("images/face/" + item.SkinFile);
+                _stockSkinHashes[item.HashFile] = item.StockHashFile;
+                _stockSkinHashes[item.AltHashFile] = item.StockAltHashFile;
+            }
         }
 
         public string GetAssetPath(string hashFile)
@@ -99,6 +123,21 @@ namespace MagicOnlineAssetStudio
             return Path.Combine(BackupDir, hashFile);
         }
 
+        private string GetSkinOverridePath(string hashFile)
+        {
+            return Path.Combine(ToolsDir, "hero_skins", hashFile);
+        }
+
+        public string GetCurrentAssetPath(string hashFile)
+        {
+            string stockHash;
+            if (string.IsNullOrEmpty(hashFile) || !_stockSkinHashes.TryGetValue(hashFile, out stockHash))
+                return GetAssetPath(hashFile);
+
+            string skinPath = GetSkinOverridePath(hashFile);
+            return File.Exists(skinPath) ? skinPath : GetAssetPath(stockHash);
+        }
+
         public bool IsModified(AssetItem item)
         {
             if (item == null) return false;
@@ -110,6 +149,7 @@ namespace MagicOnlineAssetStudio
         public bool IsHashModified(string hashFile)
         {
             if (string.IsNullOrEmpty(hashFile)) return false;
+            if (_stockSkinHashes.ContainsKey(hashFile)) return File.Exists(GetSkinOverridePath(hashFile));
             string cur = GetAssetPath(hashFile);
             string bak = GetBackupPath(hashFile);
             if (!File.Exists(bak)) return false;
@@ -131,6 +171,14 @@ namespace MagicOnlineAssetStudio
         {
             string targetHash = isAltSlot ? item.AltHashFile : item.HashFile;
             if (string.IsNullOrEmpty(targetHash)) throw new InvalidOperationException("Khong tim thay ma hash asset.");
+
+            if (item.SkinFile != null)
+            {
+                string skinPath = GetSkinOverridePath(targetHash);
+                Directory.CreateDirectory(Path.GetDirectoryName(skinPath));
+                bmp.Save(skinPath, ImageFormat.Png);
+                return;
+            }
 
             EnsureBackup(targetHash);
             string dst = GetAssetPath(targetHash);
@@ -163,6 +211,7 @@ namespace MagicOnlineAssetStudio
         public bool CanRestore(AssetItem item)
         {
             if (item == null) return false;
+            if (item.SkinFile != null) return IsModified(item);
             string b1 = GetBackupPath(item.HashFile);
             string b2 = GetBackupPath(item.AltHashFile);
             return (!string.IsNullOrEmpty(b1) && File.Exists(b1)) ||
@@ -171,6 +220,15 @@ namespace MagicOnlineAssetStudio
 
         public bool RestoreOriginal(AssetItem item, bool onlyPrimary, bool onlyAlt)
         {
+            if (item.SkinFile != null)
+            {
+                bool primary = !onlyAlt && IsHashModified(item.HashFile);
+                bool alt = !onlyPrimary && IsHashModified(item.AltHashFile);
+                if (primary) File.Delete(GetSkinOverridePath(item.HashFile));
+                if (alt) File.Delete(GetSkinOverridePath(item.AltHashFile));
+                return primary || alt;
+            }
+
             bool restored = false;
             if (!onlyAlt && !string.IsNullOrEmpty(item.HashFile))
             {

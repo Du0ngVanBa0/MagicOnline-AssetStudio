@@ -2709,7 +2709,7 @@ namespace MagicOnlineAssetStudio
             bool isAlt = (_selectedItem.Category == "NhanVat" && _radFace.Checked && !string.IsNullOrEmpty(_selectedItem.AltHashFile));
             string h = isAlt ? _selectedItem.AltHashFile : _selectedItem.HashFile;
             string rel = isAlt ? _selectedItem.AltRelPath : _selectedItem.RelPath;
-            string p = _catalog.GetAssetPath(h);
+            string p = _catalog.GetCurrentAssetPath(h);
 
             string fmt = "Không rõ";
             Bitmap loaded = null;
@@ -2909,7 +2909,7 @@ namespace MagicOnlineAssetStudio
         private void BtnCropFromBigFace_Click(object sender, EventArgs e)
         {
             if (_selectedItem == null || _selectedItem.Category != "NhanVat") return;
-            string pBig = _catalog.GetAssetPath(_selectedItem.HashFile);
+            string pBig = _catalog.GetCurrentAssetPath(_selectedItem.HashFile);
             using (Bitmap bf = TamgCrypto.LoadBitmapFromAssetFile(pBig))
             {
                 if (bf != null)
@@ -2994,7 +2994,7 @@ namespace MagicOnlineAssetStudio
                 _pvQFrm = ToFastPArgb(TamgCrypto.LoadBitmapFromAssetFile(_catalog.GetAssetPath(qHash)));
                 _pvSqFrm = ToFastPArgb(TamgCrypto.LoadBitmapFromAssetFile(_catalog.GetAssetPath(sqHash)));
                 string otherHash = editingFace ? _selectedItem.HashFile : _selectedItem.AltHashFile;
-                _pvOtherSlot = ToFastPArgb(TamgCrypto.LoadBitmapFromAssetFile(_catalog.GetAssetPath(otherHash)));
+                _pvOtherSlot = ToFastPArgb(TamgCrypto.LoadBitmapFromAssetFile(_catalog.GetCurrentAssetPath(otherHash)));
             }
             else if (_selectedItem.Category == "KhungSao")
             {

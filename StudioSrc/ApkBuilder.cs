@@ -75,6 +75,7 @@ namespace MagicOnlineAssetStudio
             List<string> extraNoCompress = new List<string>();
             List<string> modifiedHashes = new List<string>();
             HashSet<string> modifiedHashSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<AssetItem> heroSkins = new List<AssetItem>();
 
             // Scan all modified catalog items so:
             // (a) modified audio hashes are added to doNotCompress
@@ -82,6 +83,16 @@ namespace MagicOnlineAssetStudio
             for (int i = 0; i < catalog.Items.Count; i++)
             {
                 AssetItem it = catalog.Items[i];
+                if (it.SkinFile != null)
+                {
+                    if (catalog.IsModified(it)) heroSkins.Add(it);
+                    if (catalog.IsHashModified(it.StockHashFile) && modifiedHashSet.Add(it.StockHashFile))
+                        modifiedHashes.Add(it.StockHashFile);
+                    if (catalog.IsHashModified(it.StockAltHashFile) && modifiedHashSet.Add(it.StockAltHashFile))
+                        modifiedHashes.Add(it.StockAltHashFile);
+                    continue;
+                }
+
                 bool m1 = catalog.IsHashModified(it.HashFile);
                 bool m2 = !string.IsNullOrEmpty(it.AltHashFile) && catalog.IsHashModified(it.AltHashFile);
                 if (m1 && modifiedHashSet.Add(it.HashFile)) modifiedHashes.Add(it.HashFile);
@@ -145,14 +156,8 @@ namespace MagicOnlineAssetStudio
                 if (modifiedHashSet.Add(hBg + ".mp3")) modifiedHashes.Add(hBg + ".mp3");
             }
 
-            if (modifiedHashes.Count > 0 || bgmMode != BgmPlaybackMode.PureAssetOnly)
-            {
-                if (modifiedHashes.Count > 0)
-                {
-                    log(string.Format("[1/4] Bao ve {0} file tai nguyen tuy bien (chong bi hot-update ghi de).", modifiedHashes.Count));
-                }
-                InjectLoadingLayerHooks(loadingDst, modifiedHashes, bgmMode, luaTrackPaths, volumePercent);
-            }
+            if (modifiedHashes.Count > 0)
+                log(string.Format("[1/4] Bao ve {0} file tai nguyen tuy bien (chong bi hot-update ghi de).", modifiedHashes.Count));
 
             // Ensure all audio hashes are listed under doNotCompress in apktool.yml
             UpdateApktoolYmlNoCompress(ymlPath, extraNoCompress);
@@ -180,9 +185,26 @@ namespace MagicOnlineAssetStudio
 
             try
             {
+                if (heroSkins.Count > 0 || modifiedHashes.Count > 0 || bgmMode != BgmPlaybackMode.PureAssetOnly)
+                    InjectLoadingLayerHooks(loadingDst, modifiedHashes, bgmMode, luaTrackPaths, volumePercent, heroSkins);
+
                 log("[2/4] Dang dong goi APK bang apktool.jar... (" + javaExe + ")");
                 RunProcess(javaExe, string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
                 if (!File.Exists(unsignedApk)) throw new Exception("apktool build that bai!");
+
+                if (heroSkins.Count > 0)
+                {
+                    using (ZipArchive apk = ZipFile.Open(unsignedApk, ZipArchiveMode.Update))
+                    {
+                        foreach (AssetItem hero in heroSkins)
+                        {
+                            apk.CreateEntryFromFile(catalog.GetCurrentAssetPath(hero.HashFile),
+                                "assets/" + hero.HashFile, CompressionLevel.NoCompression);
+                            apk.CreateEntryFromFile(catalog.GetCurrentAssetPath(hero.AltHashFile),
+                                "assets/" + hero.AltHashFile, CompressionLevel.NoCompression);
+                        }
+                    }
+                }
 
                 log("[3/4] Dang ky & can chinh APK bang uber-apk-signer.jar...");
                 RunProcess(javaExe, string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, workTemp), kitDir, log);
@@ -197,6 +219,8 @@ namespace MagicOnlineAssetStudio
             finally
             {
                 try { if (Directory.Exists(workTemp)) Directory.Delete(workTemp, true); } catch { }
+                if (heroSkins.Count > 0 && File.Exists(cleanLoadingBak))
+                    File.Copy(cleanLoadingBak, loadingDst, true);
             }
 
             log("[4/4] HOAN TAT! File APK da ky: " + finalApk);
@@ -208,7 +232,8 @@ namespace MagicOnlineAssetStudio
             List<string> modifiedHashes,
             BgmPlaybackMode mode,
             List<string> trackPaths,
-            int volumePercent)
+            int volumePercent,
+            List<AssetItem> heroSkins)
         {
             string lua = File.ReadAllText(loadingFilePath, Encoding.UTF8);
 
@@ -393,7 +418,19 @@ namespace MagicOnlineAssetStudio
 	end)", tracksLua.ToString(), modeStr, volFloat);
             }
 
-            string block = "function LoadingLayer:loadAfterLua()" + shieldSnippet + "\n\trequire \"script/Require\"\n\trequire \"script/ui/Require\"\n\trequire \"script/model/Require\"" + bgmSnippet + "\nend";
+            StringBuilder skinSnippet = new StringBuilder();
+            if (heroSkins.Count > 0)
+            {
+                skinSnippet.Append("\n\tif XmlCharacter then");
+                foreach (AssetItem hero in heroSkins)
+                {
+                    int id = int.Parse(hero.Id);
+                    skinSnippet.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
+                        "\n\t\tif XmlCharacter[{0}] then XmlCharacter[{0}].body = \"{1}\" end", id, hero.SkinFile);
+                }
+                skinSnippet.Append("\n\tend");
+            }
+            string block = "function LoadingLayer:loadAfterLua()" + shieldSnippet + "\n\trequire \"script/Require\"\n\trequire \"script/ui/Require\"\n\trequire \"script/model/Require\"" + skinSnippet + bgmSnippet + "\nend";
             string replaced = lua.Replace(anchor, block);
             File.WriteAllText(loadingFilePath, replaced, new UTF8Encoding(false));
         }
