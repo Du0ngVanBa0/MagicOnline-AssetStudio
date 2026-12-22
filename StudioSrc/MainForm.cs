@@ -989,7 +989,7 @@ namespace MagicOnlineAssetStudio
             };
             _lblSkinRefHint = new Label
             {
-                Text = "✦ Kho Ảnh Tham Khảo Mod: 289 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!",
+                Text = "✦ Kho Ảnh Tham Khảo Mod: 299 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = UiTheme.PrimarySoftFg,
                 AutoSize = false,
@@ -3342,8 +3342,8 @@ namespace MagicOnlineAssetStudio
             if (_radFace != null) _radFace.Text = en ? "Avatar" : "Avatar Vuông";
             if (_btnCropFromBigFace != null) _btnCropFromBigFace.Text = en ? "Crop Avatar" : "Cắt Avatar";
             if (_lblSkinRefHint != null) _lblSkinRefHint.Text = en
-                ? "✦ Mod Skin Reference Gallery: 289 unique hero skins ready to preview & apply!"
-                : "✦ Kho Ảnh Tham Khảo Mod: 289 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!";
+                ? "✦ Mod Skin Reference Gallery: 299 unique hero skins ready to preview & apply!"
+                : "✦ Kho Ảnh Tham Khảo Mod: 299 ảnh tướng độc bản có sẵn để chọn & áp dụng ngay!";
             if (_btnOpenSkinGallery != null) _btnOpenSkinGallery.Text = en ? "Skin Gallery" : "Kho Ảnh Mod";
             if (_btnPickImg != null) _btnPickImg.Text = en ? "Choose Image..." : "Chọn ảnh từ máy...";
             if (_btnFit != null) _btnFit.Text = en ? "Fit" : "Vừa khung";
