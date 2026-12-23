@@ -85,7 +85,12 @@ namespace MagicOnlineAssetStudio
                 AssetItem it = catalog.Items[i];
                 if (it.SkinFile != null)
                 {
-                    if (catalog.IsModified(it)) heroSkins.Add(it);
+                    if (catalog.IsModified(it))
+                    {
+                        heroSkins.Add(it);
+                        if (!string.IsNullOrEmpty(it.HashFile)) extraNoCompress.Add("assets/" + it.HashFile);
+                        if (!string.IsNullOrEmpty(it.AltHashFile)) extraNoCompress.Add("assets/" + it.AltHashFile);
+                    }
                     if (catalog.IsHashModified(it.StockHashFile) && modifiedHashSet.Add(it.StockHashFile))
                         modifiedHashes.Add(it.StockHashFile);
                     if (catalog.IsHashModified(it.StockAltHashFile) && modifiedHashSet.Add(it.StockAltHashFile))
@@ -183,28 +188,33 @@ namespace MagicOnlineAssetStudio
                     "Java was not found on this PC. Please install Java 17+ (https://adoptium.net) or choose automatic portable Java download when exporting APK."));
             }
 
+            List<string> tempInjectedAssets = new List<string>();
             try
             {
+                if (heroSkins.Count > 0)
+                {
+                    foreach (AssetItem hero in heroSkins)
+                    {
+                        foreach (string h in new[] { hero.HashFile, hero.AltHashFile })
+                        {
+                            if (string.IsNullOrEmpty(h)) continue;
+                            string src = catalog.GetCurrentAssetPath(h);
+                            string dst = Path.Combine(assetsDir, h);
+                            if (File.Exists(src) && !string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (!File.Exists(dst)) tempInjectedAssets.Add(dst);
+                                File.Copy(src, dst, true);
+                            }
+                        }
+                    }
+                }
+
                 if (heroSkins.Count > 0 || modifiedHashes.Count > 0 || bgmMode != BgmPlaybackMode.PureAssetOnly)
                     InjectLoadingLayerHooks(loadingDst, modifiedHashes, bgmMode, luaTrackPaths, volumePercent, heroSkins);
 
                 log("[2/4] Dang dong goi APK bang apktool.jar... (" + javaExe + ")");
                 RunProcess(javaExe, string.Format("-jar \"{0}\" b \"{1}\" -o \"{2}\"", apktoolJar, decompDir, unsignedApk), kitDir, log);
                 if (!File.Exists(unsignedApk)) throw new Exception("apktool build that bai!");
-
-                if (heroSkins.Count > 0)
-                {
-                    using (ZipArchive apk = ZipFile.Open(unsignedApk, ZipArchiveMode.Update))
-                    {
-                        foreach (AssetItem hero in heroSkins)
-                        {
-                            apk.CreateEntryFromFile(catalog.GetCurrentAssetPath(hero.HashFile),
-                                "assets/" + hero.HashFile, CompressionLevel.NoCompression);
-                            apk.CreateEntryFromFile(catalog.GetCurrentAssetPath(hero.AltHashFile),
-                                "assets/" + hero.AltHashFile, CompressionLevel.NoCompression);
-                        }
-                    }
-                }
 
                 log("[3/4] Dang ky & can chinh APK bang uber-apk-signer.jar...");
                 RunProcess(javaExe, string.Format("-jar \"{0}\" -a \"{1}\" --allowResign -o \"{2}\"", signerJar, unsignedApk, workTemp), kitDir, log);
@@ -219,7 +229,8 @@ namespace MagicOnlineAssetStudio
             finally
             {
                 try { if (Directory.Exists(workTemp)) Directory.Delete(workTemp, true); } catch { }
-                if (heroSkins.Count > 0 && File.Exists(cleanLoadingBak))
+                foreach (string f in tempInjectedAssets) TryDelete(f);
+                if (File.Exists(cleanLoadingBak))
                     File.Copy(cleanLoadingBak, loadingDst, true);
             }
 
